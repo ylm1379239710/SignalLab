@@ -1,0 +1,51 @@
+name: Publish SignalLab v1.1.1
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-v1.1.1.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  windows-x64:
+    if: github.repository == 'ylm1379239710/SignalLab' && github.event.before == '631cce74ca732ecdb1f7f4525731a9ba8f72b8a8'
+    runs-on: windows-2022
+    timeout-minutes: 10
+    env:
+      SOURCE_COMMIT: '631cce74ca732ecdb1f7f4525731a9ba8f72b8a8'
+    steps:
+      - name: Build the reviewed v1.1.1 source and verify the portable ZIP
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git init -q
+          git fetch --depth=1 https://github.com/ylm1379239710/SignalLab.git $env:SOURCE_COMMIT
+          if ($LASTEXITCODE) { throw 'Could not fetch the release commit' }
+          git checkout --detach FETCH_HEAD
+          if ($LASTEXITCODE -or (git rev-parse HEAD) -ne $env:SOURCE_COMMIT) { throw 'Wrong release commit' }
+          ./Analysis/build.ps1
+          python ./Analysis/package-signallab.py
+          if ($LASTEXITCODE) { throw 'Packaging failed' }
+          $app = Get-Item -LiteralPath ./SignalLab/SignalLab.exe
+          if ($app.VersionInfo.ProductName -ne 'SignalLab' -or $app.VersionInfo.ProductVersion -ne '1.1.1.0') {
+            throw 'Unexpected application version'
+          }
+          Get-FileHash -Algorithm SHA256 ./SignalLab-Windows-x64.zip | Format-List
+      - name: Publish the Windows portable build
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $notes = @'
+          **已安装 v1.1.0 的用户可在「帮助 → 检查更新」直接升级。** 首次使用请下载 SignalLab-Windows-x64.zip，完整解压后双击 SignalLab.exe。需要 Windows x64 和 .NET Framework 4.8。
+
+          - 正式版已移除自动化测试代码和测试命令，主程序体积缩小约 22%。
+          - 精简公开源码和构建说明，保留数据分析、绘图、工程恢复及 GitHub 更新功能。
+          - 便携包继续附带示例工程、示例数据、模板和使用说明。
+
+          [使用说明](https://github.com/ylm1379239710/SignalLab/blob/v1.1.1/README.md)
+          '@
+          gh release create v1.1.1 ./SignalLab-Windows-x64.zip --repo ylm1379239710/SignalLab --target $env:SOURCE_COMMIT --title "SignalLab v1.1.1 · Windows x64" --notes $notes
+          if ($LASTEXITCODE) { throw 'Release creation failed' }
