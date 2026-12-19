@@ -2,9 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Drawing;
-using System.Drawing.Imaging;
 using System.Windows.Forms;
-using System.Diagnostics;
 using System.Collections.Generic;
 using System.Text;
 
@@ -228,31 +226,6 @@ partial class MainForm:SignalLabForm {
   Application.EnableVisualStyles();
   Application.SetCompatibleTextRenderingDefault(false);
   if(args.Length==1&&args[0]=="--associate")return ProjectAssociation.Register(false)?0:2;
-  if(args.Length==2&&(args[0]=="--test-dialogs"||args[0]=="--test-screen"||args[0]=="--test-tables"||args[0]=="--test-standalone"||args[0]=="--test"||args[0]=="--test-session"||args[0]=="--test-reopen"||args[0]=="--test-project")){
-   // Run popups, capture and form teardown on the same WinForms message loop as a regular session.
-   Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
-   Exception failure=null;
-   EventHandler start=null;
-   start=(o,e)=>{
-    Application.Idle-=start;
-    try{
-     if(args[0]=="--test-session")SessionTests(args[1]);
-     else if(args[0]=="--test-reopen")ReopenSessionTest(args[1]);
-     else if(args[0]=="--test-project")ProjectTests(args[1]);
-     else if(args[0]=="--test-standalone")StandaloneProjectTest(args[1]);
-     else if(args[0]=="--test-tables")TableTests(args[1]);
-     else if(args[0]=="--test-screen")ScreenTests(args[1]);
-     else if(args[0]=="--test-dialogs")DialogTests(args[1]);
-     else Tests.Run(args[1]);
-    }catch(Exception ex){failure=ex;}
-    finally{Application.ExitThread();}
-   };
-   Application.Idle+=start;
-   try{Application.Run();}catch(Exception ex){failure=ex;}
-   if(failure!=null){File.WriteAllText(Path.Combine(args[1],"error.txt"),failure.ToString());return 1;}
-   File.WriteAllText(Path.Combine(args[1],"PASS.txt"),"PASS");
-   return 0;
-  }
   ProjectAssociation.OnLaunch();
   var form=new MainForm();
   var local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
@@ -261,72 +234,4 @@ partial class MainForm:SignalLabForm {
   form.Shown+=(o,e)=>form.CheckUpdates(true);
   Application.Run(form);form.RestartIfUpdated();return 0;
  }
- internal void Smoke(string file){
-  Size=new Size(1040,730);Show();ScreenImage(Path.GetDirectoryName(file),"start");LoadFile(file);Application.DoEvents();
-  expr.Text="[A]-[B]";name.Text="差值";Compute();
-  if(plan.Charts.Count!=2||cards.Count!=2||view.Width<300||view.Height<150)throw new Exception("预览失败 "+view.Size);
-  Undo();if(data.Y.ContainsKey("差值"))throw new Exception("撤销失败");
-  for(int mode=0;mode<3;mode++){
-   var chartCount=plan.Charts.Count;
-   var original=Current().Columns.ToArray();
-   Exception failure=null;
-   using(var auto=new Timer{Interval=220}){
-    auto.Tick+=(o,e)=>{
-     var dlg=Application.OpenForms.OfType<Processing>().FirstOrDefault();
-     if(dlg==null)return;
-     auto.Stop();
-     try{dlg.ClickApply(mode);}catch(Exception ex){failure=ex;dlg.Close();}
-    };
-    auto.Start();
-    ProcessData("低通滤波");
-   }
-   if(failure!=null)throw failure;
-   if(!data.Y.ContainsKey("低通滤波")||plan.Charts.Count!=chartCount+(mode==0?1:0)
-      ||Current().Columns.Contains("低通滤波")!=(mode!=2))throw new Exception("应用模式 "+mode);
-   Undo();
-   if(data.Y.ContainsKey("低通滤波")||!Current().Columns.SequenceEqual(original))throw new Exception("撤销图表失败");
-  }
-  Demo();Application.DoEvents();if(view.Height<160||view.Width<450||plan.Active!=0||phase.Items.Count!=3)throw new Exception("小窗口测试失败");
-  if(cards.Count!=3)throw new Exception("联动布局失败");
-  var scope=cards[Current()].Plot;
-  scope.TestGestures();
-  phase.SelectedIndex=1;Application.DoEvents();
-  if(clock.Span.Start!=76)throw new Exception("阶段定位失败");
-  // A real pointer over the window can change the live tracker during DoEvents.
-  clock.Track(clock.Span.Start);TogglePlay();Advance(1);StopPlay();
-  if(clock.Index!=86)throw new Exception("回放定位失败");
-  search.Text="速度";if(columns.Items.Count!=5)throw new Exception("筛选失败");search.Clear();
-  phase.SelectedIndex=0;clock.Track(142);Size=new Size(1330,870);Application.DoEvents();
-  using(var image=new Bitmap(Width,Height)){
-   DrawToBitmap(image,new Rectangle(0,0,Width,Height));
-   image.Save(Path.Combine(Path.GetDirectoryName(file),"ui.png"),ImageFormat.Png);
-  }
-  clock.Range(10,12);var region=ViewRange();
-  if(region.Start!=100||region.End!=120)throw new Exception("区间转换失败");
-  SaveStage(null,StageDialog.Timed("已选区间",data.T[region.Start],data.T[region.End]));Application.DoEvents();
-  if(Selected().Start!=100||Selected().End!=120)throw new Exception("阶段保存失败");
-  var current=Current();current.X="目标速度";current.Dots=true;Preview();Application.DoEvents();
-  using(var image=new Bitmap(Width,Height)){
-   DrawToBitmap(image,new Rectangle(0,0,Width,Height));
-   image.Save(Path.Combine(Path.GetDirectoryName(file),"xy-ui.png"),ImageFormat.Png);
-  }
-  TestDashboard(Path.GetDirectoryName(file));
-  TestCursors(Path.GetDirectoryName(file));
-  TestChartTools(Path.GetDirectoryName(file));
-  TestStages(Path.GetDirectoryName(file));
-  TestSignalRemoval(Path.GetDirectoryName(file));
-  TestPaper(Path.GetDirectoryName(file));
-  TestAnnotations(Path.GetDirectoryName(file));
-  TestStrokeStyles(Path.GetDirectoryName(file));
-  TestLegendStyles(Path.GetDirectoryName(file));
-  TestAllFonts(Path.GetDirectoryName(file));
-  TestImageOutput(Path.GetDirectoryName(file));
-  TestWorkflow(Path.GetDirectoryName(file));
-  TestTimeImport(Path.GetDirectoryName(file));
-  Close();
- }
 }
-
-
-
-

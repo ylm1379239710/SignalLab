@@ -1,4 +1,3 @@
-using System.IO;
 using System;
 using System.Drawing;
 using System.Linq;
@@ -119,16 +118,6 @@ partial class ViewCard : Panel {
    start.Y=Math.Max(b.Top,Math.Min(b.Bottom-42,start.Y+dy));
   }
   MoveCard(start);
- }
- internal void SimulateDrag(bool sizing,int dx,int dy){
-  var handle=sizing?grip:caption;
-  if(!handle.Visible||!handle.Parent.ClientRectangle.Contains(handle.Bounds))
-   throw new Exception("拖动区域不可见 "+handle.Bounds+" "+handle.Parent.ClientRectangle);
-  foreach(string evt in new[]{"OnMouseDown","OnMouseMove","OnMouseUp"}){
-   var at=evt=="OnMouseDown"?new Point(5,5):new Point(5+dx,5+dy);
-   var method=typeof(Control).GetMethod(evt,System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);
-   method.Invoke(handle,new object[]{new MouseEventArgs(MouseButtons.Left,1,at.X,at.Y,0)});
-  }
  }
 }
 
@@ -382,52 +371,4 @@ partial class MainForm {
    dialog.ShowDialog(this);
   }
  }
- internal void TestDashboard(string dir){
-  Action<bool,string> check=(condition,message)=>{if(!condition)throw new Exception("展示区测试失败 "+message);};
-  Demo();Application.DoEvents();
-  Apply(Plot.Read(Path.Combine(Root,"自由视图示例.json")));Application.DoEvents();
-  check(cards.Count==5&&plan.Arrangement=="free","自由视图示例");
-  using(var sample=new Bitmap(Width,Height)){
-   DrawToBitmap(sample,new Rectangle(0,0,Width,Height));sample.Save(Path.Combine(dir,"custom.png"),System.Drawing.Imaging.ImageFormat.Png);
-  }
-  Demo();Application.DoEvents();
-  var a=plan.Charts[0];var b=plan.Charts[1];var c=plan.Charts[2];
-  ShowOnly(new[]{true,false,true});
-  check(cards.Count==2&&cards.ContainsKey(a)&&cards.ContainsKey(c)&&b.Parked,"非连续视图");
-  AddBlank();var blank=Current();
-  check(blank.Columns.Length==0&&cards[blank].Plot==null,"空白视图");
-  cards[blank].DropKey("加速度X");
-  check(cards[blank].Plot!=null&&blank.Columns.SequenceEqual(new[]{"加速度X"}),"添加信号");
-  Duplicate(blank);var copy=Current();
-  AddTo(copy,new[]{"加速度Y"});
-  check(copy.Columns.Length==2&&blank.Columns.Length==1,"独立副本");
-  JumpTo(b);
-  check(cards.Count==5&&Current()==b&&!b.Parked,"收回再展示");
-  AddBlank();var empty=Current();Application.DoEvents();
-  check(cards.Count==6&&cards.All(pair=>pair.Value.Height>150),"六个视图");
-  var tile=cards[a];var start=tile.Bounds;
-  tile.SimulateDrag(true,-42,-15);
-  check(plan.Arrangement=="free"&&tile.Width<start.Width,"调整尺寸");
-  tile.SimulateDrag(false,24,10);
-  check(tile.Left==start.Left+24,"移动视图");
-  var placed=tile.Bounds;
-  ToggleView(a);check(tile.Width==view.Width&&tile.Height==view.Height,"放大");
-  ToggleView(a);check(tile.Bounds==placed,"还原");
-  Park(c);check(cards.Count==5&&tile.Bounds==placed,"收起保留布局");
-  string json=Path.Combine(dir,"dashboard.json");Plot.Write(json,plan);
-  Apply(Plot.Read(json));Application.DoEvents();
-  check(plan.Charts[2].Parked&&cards.Count==5&&cards[plan.Charts[0]].Bounds==placed,"模板重放");
-  check(Plot.Export(Path.Combine(dir,"dashboard"),data,plan.Charts,data.Phases.Take(1))==5,"空白视图不导出");
-  ShowOnly(new bool[plan.Charts.Count]);check(cards.Count==0&&welcome.Visible,"清空展示区");
-  ShowOnly(plan.Charts.Select(p=>p.Columns.Length!=0).ToArray());
-  ArrangeAll("vertical");check(boardScroll.Visible&&cards.Count==5,"纵向滚动");
-  SelectView(plan.Charts[4],true);check(boardScroll.Value>0,"滚动定位");
-  ArrangeAll("tile");
-  AddPanel(new PanelSpec{Title="反馈对比",Columns=new[]{"速度","目标速度"},X="目标速度",Dots=true});
-  Application.DoEvents();
-  using(var img=new Bitmap(Width,Height)){
-   DrawToBitmap(img,new Rectangle(0,0,Width,Height));img.Save(Path.Combine(dir,"board.png"),System.Drawing.Imaging.ImageFormat.Png);
-  }
- }
 }
-

@@ -302,24 +302,4 @@ partial class Scope:Control {
    if(XY){manualX=true;x0=l;x1=r;RefreshLayer();}else Clock.Range(l,r);
   }
  }
- internal void TestGestures(){
-  if(layer==null)Build();
-  int x=box.Left+box.Width/2,y=box.Top+box.Height/2;
-  double width=Clock.Right-Clock.Left;
-  OnMouseWheel(new MouseEventArgs(MouseButtons.None,0,x,y,120));
-  if(Clock.Right-Clock.Left>=width)throw new Exception("滚轮缩放失败");
-  Refresh();double left=Clock.Left;
-  OnMouseDown(new MouseEventArgs(MouseButtons.Right,1,x,y,0));
-  OnMouseMove(new MouseEventArgs(MouseButtons.Right,0,x+15,y,0));
-  OnMouseUp(new MouseEventArgs(MouseButtons.Right,1,x+15,y,0));
-  if(Clock.Left>=left)throw new Exception("平移失败");
-  Refresh();var r=legend.Keys.First();
-  OnMouseDown(new MouseEventArgs(MouseButtons.Left,1,r.X+1,r.Y+1,0));
-  OnMouseUp(new MouseEventArgs(MouseButtons.Left,1,r.X+1,r.Y+1,0));
-  if(Chart.Hidden.Count!=1)throw new Exception("隐藏失败");
-  Refresh();OnMouseDown(new MouseEventArgs(MouseButtons.Left,1,r.X+1,r.Y+1,0));
-  OnMouseUp(new MouseEventArgs(MouseButtons.Left,1,r.X+1,r.Y+1,0));
-  Clock.Reset();
- }
 }
-

@@ -44,7 +44,7 @@ partial class MainForm {
    clock.Locked=true;clock.Track(dlg.CursorIndex);
   }
  }
- sealed class ReportWindow:SignalLabForm {
+ sealed partial class ReportWindow:SignalLabForm {
   readonly MainForm owner;
   readonly Data source;
   readonly ComboBox basis=Choice(),group=Choice(),first=Choice(),last=Choice();
@@ -154,15 +154,6 @@ partial class MainForm {
     signals.Length+" 个信号    ·    "+ranges.Count+" 个阶段    ·    选中某行可定位到对应阶段":
     span.Name+"    ·    "+Data.Num(t[span.Start])+"  —  "+Data.Num(t[span.End])+"    ·    跨度 "+ShortNumber(t[span.End]-t[span.Start])+
     (source.ByRow?" 点":" s")+"    ·    "+(span.End-span.Start+1)+" 个采样点";
-  }
-  internal void CheckReport(string dir){
-   if(grid.Rows.Count!=shown.Length||basis.Text!="两游标之间")throw new Exception("游标统计");
-   first.SelectedIndex=last.SelectedIndex;if(export.Enabled)throw new Exception("重复游标");
-   first.SelectedIndex=last.SelectedIndex==0?1:0;
-   basis.SelectedItem="分阶段对比";
-   if(grid.Rows.Count!=shown.Length*(source.Phases.Count-1))throw new Exception("阶段对比");
-   SaveCsv(Path.Combine(dir,"summary.csv"));
-   CaptureDialog(this,dir,"comparison");
   }
  }
 }

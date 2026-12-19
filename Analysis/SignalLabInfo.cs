@@ -5,7 +5,7 @@ using System.Reflection;
 [assembly: AssemblyTitle(SignalLabInfo.Name)]
 [assembly: AssemblyProduct(SignalLabInfo.Name)]
 [assembly: AssemblyDescription("时序数据分析、控制信号处理与科学绘图")]
-[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.1.1.0")]
 
 internal static class SignalLabInfo {
  public const string Name="SignalLab";

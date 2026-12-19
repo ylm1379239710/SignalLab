@@ -2,6 +2,8 @@
 /SignalLab/
 /SignalLab-Windows-x64.zip
 /SignalLab-Windows-x64.zip.part
+/.local-tests/
+/Analysis/*Tests.cs
 /test-output/
 /test-*/
 /.signallab-check/

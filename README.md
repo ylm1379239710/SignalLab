@@ -120,18 +120,6 @@ SignalLab 是一款面向控制工程与实验数据分析的 Windows 桌面工�
 
 程序输出到 `SignalLab\SignalLab.exe`。构建脚本会将 `Analysis\Resources` 中的示例和使用说明复制到程序目录。自己的工程建议保存在单独的数据目录。
 
-### 运行自动化测试
-
-测试会在 Windows 桌面上短暂打开窗口，使用示例数据和独立的测试目录。
-
-```powershell
-$run = Join-Path 'test-output' ([guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Path $run -Force | Out-Null
-$app = Start-Process -FilePath .\SignalLab\SignalLab.exe -WorkingDirectory $PWD.Path -ArgumentList "--test $run" -WindowStyle Hidden -PassThru -Wait
-if ($app.ExitCode -ne 0) { throw (Get-Content "$run\error.txt" -Raw -Encoding UTF8) }
-Get-Content "$run\PASS.txt"
-```
-
 ### 打包 Windows 便携版
 
 构建完成后，用 Python 3 运行打包脚本。它只收录程序、配套示例和说明文件，并校验压缩包中的内容。
