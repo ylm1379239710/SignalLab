@@ -258,7 +258,8 @@ partial class MainForm:SignalLabForm {
   var local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
   form.Shown+=(o,e)=>form.StartWorkspace(SignalLabInfo.Workspace(local),args.Length>0?args[0]:null,
    SignalLabInfo.LegacyWorkspace(local));
-  Application.Run(form);return 0;
+  form.Shown+=(o,e)=>form.CheckUpdates(true);
+  Application.Run(form);form.RestartIfUpdated();return 0;
  }
  internal void Smoke(string file){
   Size=new Size(1040,730);Show();ScreenImage(Path.GetDirectoryName(file),"start");LoadFile(file);Application.DoEvents();

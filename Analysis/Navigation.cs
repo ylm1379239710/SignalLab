@@ -95,7 +95,7 @@ partial class MainForm {
   swapItem=Command(file,"返回上一份分析",SwitchBack,"Alt+←");
   open.DropDownOpening+=(o,e)=>{
    remap.Enabled=reuseItem.Enabled=data!=null;swapItem.Enabled=previous!=null;
-   swapItem.Text=previous==null?"返回上一份分析":"返回  "+Path.GetFileName(previous.Document==null?previous.File:previous.Document.Project.File).Replace("&","&&");
+   swapItem.Text=previous==null?"返回上一份分析":"返回  "+Path.GetFileName(previous.File).Replace("&","&&");
   };
   Divide(file);
   AddWorkspaceMenu(open);
@@ -198,6 +198,7 @@ partial class MainForm {
   };
   bar.ClientSizeChanged+=(o,e)=>layoutNavigation();layoutNavigation();
   Command(help,"打开示例",Demo);Command(help,"使用说明",()=>Process.Start(Path.Combine(Root,"使用说明.txt")));
+  AddUpdateMenu(help);
   restoreChart.FlatAppearance.BorderSize=0;
   restoreChart.Click+=(o,e)=>RestoreChart();
   head.Controls.Add(bar);head.Controls.Add(restoreChart);head.Controls.Add(stage);InstallWindowBar(head,bar,brand);return head;

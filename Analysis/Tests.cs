@@ -5,6 +5,7 @@ using System.Linq;
 class Tests {
  static void Check(bool b,string label){if(!b)throw new Exception(label);}
  public static void Run(string dir){
+  MainForm.UpdateTests(dir);
   MainForm.SessionTests(dir);
   MainForm.ProjectTests(dir);
   MainForm.TableTests(dir);
@@ -36,6 +37,8 @@ class Tests {
   Check(eval("=SUM([A])")==46&&eval("SUM(A,B)")==1,"列与行");
   Check(eval("SUMIFS(A,B,\">=2\",A,\"<10\")")==10,"条件汇总");
   Check(eval("COUNTIFS(B,2,A,\">3\")")==1&&eval("AVERAGEIF(B,2,A)")==7,"条件计数与均值");
+  Check(eval("COUNTIF(A,\">0\")")==6&&eval("SUMIF(A,0)")==0&&double.IsNaN(eval("AVERAGEIF(A,0)")),"条件全选与空集");
+  Check(eval("MAXIFS(A/0,B,2)")==0&&eval("MINIFS(A,B,99)")==0,"缺测和无匹配的条件极值");
   Check(eval("MAXIFS(A,B,0)")==9&&eval("MINIFS(A,B,2)")==3,"条件极值");
   Check(eval("ROUND(-2.5,0)")==-3&&eval("MOD(-3,2)")==1,"负数");
   Check(eval("IFERROR(A/B,9)")==9&&eval("IF(AND(B=0,A<>2),7,8)")==7,"条件");

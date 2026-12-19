@@ -61,15 +61,15 @@ partial class Formula {
    if(multi&&(count<2||count%2!=(counting?0:1)))throw invalid;
    int first=single||counting?1:2;
    Fn value=single&&count==3?args[2]:a;
-   var selected=new List<double>();
-   for(int i=0;i<data.T.Length;i++){
-    bool pass=true;
-    for(int j=first;j<count;j+=2)if(args[j](i)!=1){pass=false;break;}
-    if(pass)selected.Add(counting?1:value(i));
-   }
+   var selected=Enumerable.Range(0,data.T.Length).Where(i=>{
+    for(int j=first;j<count;j+=2)if(args[j](i)!=1)return false;
+    return true;
+   });
+   if(counting)return Constant(selected.Count());
    string operation=n.Substring(0,n.IndexOf("IF",StringComparison.Ordinal));
-   if((operation=="MAX"||operation=="MIN")&&!selected.Any(Valid))return Constant(0);
-   return Constant(Stat(operation,selected));
+   double result=Stat(operation,selected.Select(i=>value(i)));
+   if((operation=="MAX"||operation=="MIN")&&double.IsNaN(result))result=0;
+   return Constant(result);
   }
   if(In(n,"SUM PRODUCT SUMSQ COUNT COUNTBLANK AVERAGE MIN MAX MEDIAN STDEV.S STDEV.P VAR.S VAR.P STDEV VAR MODE.SNGL")){
    // One argument covers the series. Multiple arguments are evaluated on the current row.

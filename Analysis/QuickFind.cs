@@ -77,6 +77,8 @@ partial class MainForm {
   }
   add("视图","添加空白视图",AddBlank,"Ctrl + N","可拖入信号");
   add("文件","模板批处理",Batch,"","多个文件使用同一模板批量出图");
+  add("帮助","检查更新",()=>CheckUpdates(false),"","GitHub 下载新版");
+  add("帮助",AutoCheck?"关闭启动时自动检查更新":"开启启动时自动检查更新",ToggleUpdates,"","GitHub");
   add("帮助","使用说明",()=>System.Diagnostics.Process.Start(Path.Combine(Root,"使用说明.txt")),"","操作和快捷键");
   return items;
  }

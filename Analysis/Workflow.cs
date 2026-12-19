@@ -102,26 +102,17 @@ partial class MainForm {
 
  // Alt+Left swaps the two live analyses. Only the active one is checkpointed for startup.
  sealed class WorkspaceState {
-  public string File;
   public SavedWorkspace Document;
   public Data Source;
-  public Template Plan;
-  public int Phase,Index,Filter;
-  public double Left,Right;
-  public bool Locked;
-  public string Search,Probe;
-  public string[] Marks;
-  public RuleChange[] Undo,Redo;
-  public string[][] Deleted;
-  public Tuple<int,PanelSpec>[] Removed;
+  public string File{get{return Document.Project==null?Document.File:Document.Project.File;}}
  }
  WorkspaceState previous;
  void Remember(){
   if(data==null)return;
-  StopPlay();plan.Cursors=PinSnapshot();
-  previous=new WorkspaceState{Document=project==null?null:CollectWorkspace(null,false),Source=data,File=path,Plan=plan,Phase=phase.SelectedIndex,Index=clock.Index,
-   Left=clock.Left,Right=clock.Right,Locked=clock.Locked,Search=search.Text,Filter=signalMode,Probe=probeSignal.Text,
-   Marks=marked.ToArray(),Undo=stageUndo.ToArray(),Redo=stageRedo.ToArray(),Deleted=signalHistory.ToArray(),Removed=removedCharts.ToArray()};
+  StopPlay();
+  var document=CollectWorkspace(null,false);
+  document.Index=clock.Index;
+  previous=new WorkspaceState{Document=document,Source=data};
  }
  static void RestoreStack<T>(Stack<T> items,T[] history){
   items.Clear();for(int i=history.Length-1;i>=0;i--)items.Push(history[i]);
@@ -129,17 +120,8 @@ partial class MainForm {
  void SwitchBack(){
   if(previous==null||!LeaveProject())return;
   var saved=previous;Remember();
-  if(saved.Document!=null){InstallWorkspace(saved.Document,saved.Source);UpdateTitle(DirtyProject());return;}
-  project=null;
-  path=saved.File;data=saved.Source;plan=saved.Plan;enlarged=null;
-  RefreshLists();RestorePins(plan.Cursors);
-  phase.SelectedIndex=saved.Phase;
-  clock.Range(saved.Left,saved.Right);clock.Locked=saved.Locked;clock.Track(saved.Index);
-  marked.UnionWith(saved.Marks);search.Text=saved.Search;SetSignalMode(saved.Filter);
-  if(probeSignal.Items.Contains(saved.Probe))probeSignal.SelectedItem=saved.Probe;
-  RestoreStack(stageUndo,saved.Undo);RestoreStack(stageRedo,saved.Redo);
-  RestoreStack(signalHistory,saved.Deleted);RestoreStack(removedCharts,saved.Removed);
-  restoreChart.Visible=removedCharts.Count>0;
+  InstallWorkspace(saved.Document,saved.Source,false);
+  UpdateTitle(DirtyProject());
   ShowHints();
  }
  void ChooseReuse(){Need();Reuse(Open(Files).FirstOrDefault());}

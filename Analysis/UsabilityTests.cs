@@ -38,10 +38,16 @@ partial class MainForm {
   string file=Path.Combine(folder,"mismatch.csv");File.WriteAllText(file,"t,a\n0,2\n1,3\n");
   bool failed=false;try{Reuse(file);}catch{failed=true;}
   check(failed&&plan==old&&data==original&&clock.Left==9,"切换失败保留工作区");
+  var zoomed=Current();
+  cards[zoomed].Plot.LoadLimits(new ViewLimits{Y=true,Low=-2,High=16});
+  speed.SelectedIndex=4;ToggleView(zoomed);ToggleFocus();
   Reuse(Path.Combine(Root,"demo.csv"));
+  speed.SelectedIndex=0;
   check(plan!=old&&plan.Charts[0]!=old.Charts[0]&&clock.Pins.Count==2&&data.Phases.Count==3,"复用分析");
   SwitchBack();check(plan==old&&phase.SelectedIndex==1&&clock.Left==9&&clock.Right==11&&clock.Pins.Count==2,"返回分析");
-  SwitchBack();check(phase.SelectedIndex==0,"二次切换");
+  var limits=cards[zoomed].Plot.SaveLimits();
+  check(focusMode&&enlarged==zoomed&&speed.SelectedIndex==4&&limits!=null&&limits.Low==-2&&limits.High==16,"返回数据文件保留专注、放大、倍率和纵轴");
+  SwitchBack();check(phase.SelectedIndex==0&&!focusMode&&speed.SelectedIndex==0,"二次切换");
   File.WriteAllText(Path.Combine(folder,"workflow.txt"),"PASS");
  }
 }

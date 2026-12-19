@@ -57,7 +57,7 @@ partial class MainForm {
   savedLabel.Click+=(o,e)=>{if(Autosaving)Guard(SaveNow);};
   saveTimer.Tick+=(o,e)=>SaveTick();
   FormClosing+=(o,e)=>{
-   if(restoring||e.Cancel)return;
+   if(restoring||e.Cancel||restartPath!=null)return;
    if(e.CloseReason==CloseReason.UserClosing){
     try{if(!LeaveProject()){e.Cancel=true;return;}}
     catch(Exception ex){e.Cancel=true;MessageBox.Show(this,ex.Message,"工程未保存",MessageBoxButtons.OK,MessageBoxIcon.Warning);return;}

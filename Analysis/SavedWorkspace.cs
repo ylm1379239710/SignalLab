@@ -152,13 +152,13 @@ partial class MainForm {
   // arrays, which are never modified in place, go to the background writer.
   return s;
  }
- void InstallWorkspace(SavedWorkspace s,Data restored){
+ void InstallWorkspace(SavedWorkspace s,Data restored,bool restoreWindow=true){
   var work=Screen.FromControl(this).WorkingArea;
-  if(s.WindowWidth>=MinimumSize.Width&&s.WindowHeight>=MinimumSize.Height){
+  if(restoreWindow&&s.WindowWidth>=MinimumSize.Width&&s.WindowHeight>=MinimumSize.Height){
    int w=Math.Min(s.WindowWidth,work.Width),h=Math.Min(s.WindowHeight,work.Height);
    Bounds=new Rectangle(work.Left+(work.Width-w)/2,work.Top+(work.Height-h)/2,w,h);
   }
-  if(s.Maximized)WindowState=FormWindowState.Maximized;
+  if(restoreWindow&&s.Maximized)WindowState=FormWindowState.Maximized;
   StopPlay();hideFormula();name.Clear();expr.Clear();project=s.Project;path=s.File;data=restored;plan=s.Plan;enlarged=null;
   if(data==null)RefreshCharts(plan.Active);
   else{
