@@ -1,0 +1,142 @@
+{
+  "Time": "time",
+  "Steps": [
+    {
+      "Name": "跟踪误差",
+      "Kind": "公式",
+      "Expr": "[目标速度]-[速度]",
+      "Arg": 0
+    },
+    {
+      "Name": "平滑速度",
+      "Kind": "移动平均",
+      "Expr": "[速度]",
+      "Arg": 10
+    },
+    {
+      "Name": "位移",
+      "Kind": "积分",
+      "Expr": "[速度]",
+      "Arg": 0
+    },
+    {
+      "Name": "巡航",
+      "Kind": "条件分段",
+      "Expr": "[目标速度] >= 11",
+      "Arg": 3
+    }
+  ],
+  "Charts": [
+    {
+      "Title": "速度跟踪",
+      "Columns": [
+        "速度",
+        "目标速度",
+        "平滑速度"
+      ],
+      "YName": "速度",
+      "YUnit": "m/s",
+      "Notes": [
+        {
+          "Text": "第一次巡航",
+          "X": 14.5,
+          "Y": 7.0,
+          "HeightFraction": 0.56,
+          "Points": 10,
+          "Ink": -14007972,
+          "Bold": true,
+          "White": true
+        }
+      ],
+      "ShowGrid": true,
+      "CaptionOnly": true,
+      "GridStroke": {
+        "Ink": -4273192,
+        "Pattern": 3,
+        "WidthPt": 0.44
+      },
+      "CurveStrokes": {
+        "速度": {
+          "Ink": -14590050,
+          "Pattern": 0,
+          "WidthPt": 1.2
+        },
+        "目标速度": {
+          "Ink": -5160398,
+          "Pattern": 1,
+          "WidthPt": 1.08
+        },
+        "平滑速度": {
+          "Ink": -15957653,
+          "Pattern": 2,
+          "WidthPt": 0.96
+        }
+      },
+      "PinLabels": {
+        "A": {
+          "DX": 0.067,
+          "Y": 0.3
+        },
+        "B": {
+          "DX": 0.087,
+          "Y": 0.3
+        }
+      },
+      "GridDivisions": 2,
+      "Legend": {
+        "Names": {
+          "速度": "实测速度",
+          "目标速度": "指令速度",
+          "平滑速度": "移动平均速度"
+        },
+        "Family": "Microsoft YaHei UI",
+        "Points": 9,
+        "Inside": true,
+        "Vertical": true,
+        "X": 0.81,
+        "Y": 0.5,
+        "White": true
+      }
+    },
+    {
+      "Title": "跟踪误差",
+      "Columns": [
+        "跟踪误差"
+      ],
+      "YName": "速度误差",
+      "YUnit": "m/s"
+    },
+    {
+      "Title": "累计位移",
+      "Columns": [
+        "位移"
+      ],
+      "YName": "位移",
+      "YUnit": "m"
+    }
+  ],
+  "Cursors": [
+    {
+      "Id": 0,
+      "Time": 7.6,
+      "Caption": "进入巡航",
+      "Reference": true,
+      "Style": {
+        "Ink": -7321482,
+        "Pattern": 2,
+        "WidthPt": 1.02
+      }
+    },
+    {
+      "Id": 1,
+      "Time": 21.4,
+      "Caption": "退出巡航",
+      "Active": true,
+      "Style": {
+        "Ink": -13276833,
+        "Pattern": 1,
+        "WidthPt": 0.96
+      }
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+# Local build, archives and test artifacts
+/SignalLab/
+/SignalLab-Windows-x64.zip
+/SignalLab-Windows-x64.zip.part
+/test-output/
+/test-*/
+/.signallab-check/
+/build-cache/
+*.exe
+*.pdb
+*.part
+*.column
+*.lock
+
+# Personal projects and measurements. Only the samples in Resources belong in Git.
+*.csvproj
+*.csv
+*.tsv
+!Analysis/Resources/巡航分析示例.csvproj
+!Analysis/Resources/demo.csv
+!Analysis/Resources/时间分列示例.csv
+
+# Local tooling
+.vs/
+.vscode/
+__pycache__/
+Thumbs.db
+Desktop.ini
