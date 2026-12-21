@@ -114,7 +114,12 @@ partial class MainForm {
     }
     m.Add(jump);
    }
-   Divide(m);Command(m,"自动平铺",()=>ArrangeAll("tile"));Command(m,"纵向排列",()=>ArrangeAll("vertical"));
+   Divide(m);
+   Command(m,"自动平铺",()=>ArrangeAll("tile")).Checked=plan.Arrangement=="tile";
+   bool grid=plan.Arrangement=="grid"&&plan.Grid!=null;
+   Command(m,grid?"自定义行列   "+plan.Grid.Rows+" × "+plan.Grid.Columns+"…":"自定义行列…",ChooseGrid).Checked=grid;
+   Command(m,"纵向排列",()=>ArrangeAll("vertical")).Checked=plan.Arrangement=="vertical";
+   Command(m,"自由布局",FreeLayout).Checked=plan.Arrangement=="free";
    Command(m,"复位坐标轴",ResetZoom,"Home");
    if(data!=null&&data.Mapping!=null)
     Command(m,"横轴显示采集时刻",ToggleClock).Checked=data.ClockLabels;

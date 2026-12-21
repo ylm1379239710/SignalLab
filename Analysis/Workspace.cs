@@ -188,10 +188,25 @@ partial class MainForm {
  void AddTo(PanelSpec p,string[] keys){
   if(keys.Length==0)throw new Exception("请勾选信号");
   if(keys.Any(k=>!data.Y.ContainsKey(k)))throw new Exception("找不到信号。");
-  if(p.Columns.Length==0&&p.Title.StartsWith("空白视图"))p.Title=UniqueTitle(string.Join(" · ",keys.Take(4)));
-  p.Columns=p.Columns.Union(keys).ToArray();
+  SetViewColumns(p,p.Columns.Union(keys).ToArray());
   foreach(var key in keys)p.Hidden.Remove(key);
   RefreshCharts(plan.Charts.IndexOf(p));
+ }
+ void SetViewColumns(PanelSpec chart,string[] keys){
+  if(chart.GeneratedFor!=null&&!keys.Contains(chart.GeneratedFor))chart.GeneratedFor=null;
+  if(chart.SavedOrder!=null)chart.SavedOrder=chart.SavedOrder.Where(k=>!chart.Columns.Contains(k)||keys.Contains(k)).ToArray();
+  if(chart.Title==ViewTitle(chart.Columns)||chart.Columns.Length==0&&chart.Title.StartsWith("空白视图")){
+   string title=ViewTitle(keys);
+   if(title!=chart.Title)chart.Title=UniqueTitle(title);
+  }
+  chart.Columns=keys;
+ }
+ void RemoveFromView(PanelSpec chart,string key){
+  if(!chart.Columns.Contains(key))return;
+  SetViewColumns(chart,chart.Columns.Where(s=>s!=key).ToArray());
+  chart.Hidden.Remove(key);
+  RefreshCharts(plan.Charts.IndexOf(chart));
+  status.Text="已从当前视图移除「"+key+"」。可从左侧拖回，原始数据和其他视图已保留。";
  }
  void EditCurrent(){
   var chart=Current();
@@ -209,15 +224,15 @@ partial class MainForm {
    var footer=Row(Btn("颜色与线型",()=>{
     if(list.SelectedItem==null)return;string key=list.SelectedItem.ToString();
     StrokeEditor.EditCurve(dialog,draft,key,dots.Checked);
-   }),Btn("删除选中曲线",()=>{if(list.SelectedIndex>=0&&list.Items.Count>1)list.Items.RemoveAt(list.SelectedIndex);}),
+   }),Btn("从此视图移除",()=>{if(list.SelectedIndex>=0)list.Items.RemoveAt(list.SelectedIndex);}),
     Btn("应用",()=>{
-     if(list.CheckedItems.Count==0||label.Text.Trim()=="")throw new Exception("请保留至少一条可见曲线并填写图名");
-     chart.Columns=list.Items.Cast<string>().ToArray();chart.Hidden=chart.Columns.Except(list.CheckedItems.Cast<string>()).ToList();
-     chart.Dots=dots.Checked;chart.Title=label.Text.Trim();chart.X=axis.SelectedIndex>0?axis.Text:null;chart.CopyLines(draft);chart.CopyLegend(draft);
+     if(label.Text.Trim()==""||list.Items.Count>0&&list.CheckedItems.Count==0)throw new Exception("请填写图名，有曲线时请至少勾选一条。");
+     chart.Title=label.Text.Trim();SetViewColumns(chart,list.Items.Cast<string>().ToArray());chart.Hidden=chart.Columns.Except(list.CheckedItems.Cast<string>()).ToList();
+     chart.Dots=dots.Checked;chart.X=axis.SelectedIndex>0?axis.Text:null;chart.CopyLines(draft);chart.CopyLegend(draft);
      dialog.DialogResult=DialogResult.OK;
     },true));
    footer.Dock=DockStyle.Bottom;dialog.Controls.Add(list);dialog.Controls.Add(footer);
-   dialog.Controls.Add(Row(TextLabel("勾选可见曲线，选中一行后可调整颜色、线型、粗细或删除")));
+   dialog.Controls.Add(Row(TextLabel("勾选可见曲线，选中一行后可调整样式或从此视图移除")));
    dialog.Controls.Add(Row(TextLabel("横轴"),Wide(axis,270),dots));
    dialog.Controls.Add(Row(TextLabel("图名"),Wide(label,360)));
    if(dialog.ShowDialog(this)==DialogResult.OK)RefreshCharts(plan.Charts.IndexOf(chart));

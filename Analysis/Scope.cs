@@ -259,7 +259,7 @@ partial class Scope:Control {
    Cursor=Cursors.Hand;SetReadTip(Chart.YCaption+"    双击设置名称、单位和出图样式");return;
   }
   if(legendBox.Contains(e.Location)){
-   Cursor=Cursors.SizeAll;SetReadTip("拖动图例，单击切换显隐，右键改名和样式");return;
+   Cursor=Cursors.SizeAll;SetReadTip("拖动图例，单击切换显隐，右键设置样式或从此视图移除");return;
   }
   if(HitNote(e.Location)!=null){Cursor=Cursors.SizeAll;SetReadTip("拖动文字，双击编辑，右键删除");return;}
   var pin=HitPin(e.Location);

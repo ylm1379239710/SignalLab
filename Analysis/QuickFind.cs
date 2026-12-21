@@ -40,7 +40,9 @@ partial class MainForm {
    add("视图",focusMode?"退出专注模式":"专注看图",ToggleFocus,"F11","收起或显示侧栏和播放条");
    add("视图","数据表",ShowTable,"","逐行查看原始数据和计算结果");
    add("视图","自动平铺",()=>ArrangeAll("tile"),"","排列所有可见图表");
+   add("视图","自定义行列",ChooseGrid,"","布局 排版 行数 列数 末行或末列铺满");
    add("视图","纵向排列",()=>ArrangeAll("vertical"),"","每行一张图");
+   add("视图","自由布局",FreeLayout,"","拖动标题移动视图，靠近边缘自动对齐");
    add("视图","复位坐标轴",ResetZoom,"Home","恢复缩放范围");
    if(ActiveChart!=null&&ActiveChart.Columns.Length>0){
     add("出图","导出当前图表",SaveImage,"Ctrl + E","PNG JPEG TIFF SVG EMF 矢量图 分辨率 DPI 尺寸");

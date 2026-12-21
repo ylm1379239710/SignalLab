@@ -42,10 +42,12 @@ static class ProjectFile {
  // Columns are immutable. Their local identities also detect recomputation under the same name.
  public static string Revision(SavedWorkspace s){
   var p=s.Plan;
-  var state=new{p.Calendar,p.Output,p.DeletedSignals,p.Cursors,p.Steps,p.Charts,p.Arrangement,p.Panels,
+  var state=new{p.Calendar,p.Output,p.DeletedSignals,p.Cursors,p.Steps,p.Charts,p.Arrangement,p.Grid,p.Panels,
    s.Columns,s.Phases,s.Removed,s.Positions,s.Deleted,s.Undo,s.Redo,s.OtherRules,s.Limits};
   var json=SavedWorkspace.Serializer();
-  var ordered=InOrder(json.DeserializeObject(json.Serialize(state)));
+  var fields=(IDictionary<string,object>)json.DeserializeObject(json.Serialize(state));
+  if(p.Grid==null)fields.Remove("Grid"); // Keep the saved revision of older projects.
+  var ordered=InOrder(fields);
   using(var hash=SHA256.Create())
    return Convert.ToBase64String(hash.ComputeHash(Utf8.GetBytes(json.Serialize(ordered))));
  }

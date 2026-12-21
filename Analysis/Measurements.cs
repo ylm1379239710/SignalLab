@@ -78,7 +78,7 @@ partial class MainForm {
   if(data.T[pin.Index]<clock.Left||data.T[pin.Index]>clock.Right)clock.Reset();
   clock.Locked=true;clock.Track(pin.Index);clock.SelectPin(pin);
  }
- static void ClearMenu(ToolStripItemCollection items){
+ internal static void ClearMenu(ToolStripItemCollection items){
   while(items.Count>0){var item=items[0];items.RemoveAt(0);item.Dispose();}
  }
  void FillPinMenu(ToolStripItemCollection items,MeasurePin pin){

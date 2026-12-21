@@ -63,12 +63,13 @@ partial class MainForm {
   if(file!=null)OpenProject(file);
  }
  void OpenProject(string file){
-  Data restored;
-  var state=ProjectFile.Read(file,out restored);
+  Data restored=null;
+  Func<SavedWorkspace> read=()=>ProjectFile.Read(file,out restored);
+  var state=LoadingWindow.Run(this,"正在打开工程",file,read);
   var old=project;
   if(!LeaveProject())return;
   // Saving the open document at the prompt may have superseded the bytes just read.
-  if(project!=null&&project!=old&&SamePath(project.File,file))state=ProjectFile.Read(file,out restored);
+  if(project!=null&&project!=old&&SamePath(project.File,file))state=LoadingWindow.Run(this,"正在重新读取工程",file,read);
   Remember();
   InstallWorkspace(state,restored);
   project.Revision=ProjectFile.Revision(CollectWorkspace(null,true));

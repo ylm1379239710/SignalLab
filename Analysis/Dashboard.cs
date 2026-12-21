@@ -9,8 +9,10 @@ partial class ViewCard : Panel {
  public readonly PanelSpec Spec;
  public Scope Plot;
  public Action FormatChart, SelectCard, ToggleSize, CloseCard, RemoveCard, Settings, CloneCard, Fill;
- public Action<string> DropKey;
- public Action<Rectangle> MoveCard;
+ public Action<string> DropKey, RemoveKey;
+ public Action<PanelSpec> SwapCard;
+ public bool SwapOnDrag;
+ public Action<Rectangle,bool> MoveCard;
  public Func<Rectangle> BoardBounds;
  public Action<string> LoadCsv;
  readonly Label caption,grip;
@@ -21,17 +23,29 @@ partial class ViewCard : Panel {
  Label blank;
  Point origin;
  Rectangle initial;
- bool moving;
+ bool moving,swapping;
+ ViewCard target;
  public ViewCard(PanelSpec spec){
   Spec=spec;
   DoubleBuffered=true;Padding=new Padding(1);BackColor=Color.FromArgb(205,218,230);
   bar=new Panel{Dock=DockStyle.Top,Height=31};
   caption=new Label{Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=true,Cursor=Cursors.SizeAll,UseMnemonic=false};
-  tips.SetToolTip(caption,"拖动调整位置，双击放大或还原，右键设置曲线");
+  tips.SetToolTip(caption,"拖到另一张图上换位，Shift + 拖动自由移动。自由布局中按 Alt 暂停吸附。双击放大或还原，右键管理信号");
   bar.Controls.Add(caption);
   AddChartTools();
   var format=actions.Items.Add("坐标轴与出图样式…",null,(o,e)=>FormatChart());
   actions.Items.Add("曲线设置…",null,(o,e)=>Settings());
+  var remove=new ToolStripMenuItem("从此视图移除信号");
+  actions.Items.Add(remove);
+  actions.Opening+=(o,e)=>{
+   remove.Visible=Spec.Columns.Length>0;
+   MainForm.ClearMenu(remove.DropDownItems);
+   foreach(var key in Spec.Columns){
+    var text=Spec.Legend.Caption(key);
+    if(text!=key)text+="  ("+key+")";
+    remove.DropDownItems.Add(text.Replace("&","&&"),null,(sender,args)=>RemoveKey(key));
+   }
+  };
   actions.Items.Add("复制视图",null,(o,e)=>CloneCard());
   var resize=actions.Items.Add("放大视图",null,(o,e)=>ToggleSize());
   actions.Items.Add(new ToolStripSeparator());
@@ -78,7 +92,7 @@ partial class ViewCard : Panel {
   }else{
    if(blank!=null){grip.Parent=this;blank.Dispose();blank=null;}
    if(Plot==null){
-    Plot=new Scope(clock,Spec){ActivateView=()=>SelectCard(),FormatAxis=()=>FormatChart(),LegendChanged=SyncChartTools,AddSignal=key=>DropKey(key)};
+    Plot=new Scope(clock,Spec){ActivateView=()=>SelectCard(),FormatAxis=()=>FormatChart(),LegendChanged=SyncChartTools,AddSignal=key=>DropKey(key),RemoveSignal=key=>RemoveKey(key)};
     AcceptDrop(Plot);Controls.Add(Plot);Plot.BringToFront();PlaceGrip(Plot);
    }else Plot.RefreshLayer();
   }
@@ -91,22 +105,45 @@ partial class ViewCard : Panel {
   SyncChartTools();
   caption.Cursor=full?Cursors.Hand:Cursors.SizeAll;
  }
+ void MarkTarget(ViewCard next){
+  if(target==next)return;
+  if(target!=null&&!target.IsDisposed){
+   target.bar.BackColor=Color.FromArgb(249,251,253);
+   target.caption.Text="   "+target.Spec.Title;
+  }
+  target=next;
+  if(target!=null){
+   target.bar.BackColor=SignalLabStyle.Mint;
+   target.caption.Text="   松开交换位置  ·  "+target.Spec.Title;
+  }
+ }
+ ViewCard CardAt(Point screen){
+  var point=Parent.PointToClient(screen);
+  var card=Parent.ClientRectangle.Contains(point)?Parent.GetChildAtPoint(point,GetChildAtPointSkip.Invisible) as ViewCard:null;
+  return card==this?null:card;
+ }
  void Wire(Control handle,bool sizing){
   handle.MouseDown+=(o,e)=>{
    if(e.Button!=MouseButtons.Left)return;
    SelectCard();
    if(maximized||e.Clicks>1)return;
+   swapping=!sizing&&SwapOnDrag&&(ModifierKeys&Keys.Shift)==0;
    origin=handle.PointToScreen(e.Location);initial=Bounds;moving=true;handle.Capture=true;
   };
   handle.MouseMove+=(o,e)=>{
    if(!moving||!handle.Capture)return;
    var point=handle.PointToScreen(e.Location);
    int dx=point.X-origin.X,dy=point.Y-origin.Y;
+   if(swapping){MarkTarget(CardAt(point));return;}
    if(Math.Abs(dx)+Math.Abs(dy)<4&&Bounds==initial)return;
    Shift(initial,dx,dy,sizing);
   };
-  handle.MouseUp+=(o,e)=>{moving=false;handle.Capture=false;};
-  handle.MouseCaptureChanged+=(o,e)=>{if(!handle.Capture)moving=false;};
+  handle.MouseUp+=(o,e)=>{
+   var dest=moving&&swapping&&e.Button==MouseButtons.Left?CardAt(handle.PointToScreen(e.Location)):null;
+   moving=false;MarkTarget(null);handle.Capture=false;
+   if(dest!=null)SwapCard(dest.Spec);
+  };
+  handle.MouseCaptureChanged+=(o,e)=>{if(!handle.Capture){moving=false;MarkTarget(null);}};
  }
  internal void Shift(Rectangle start,int dx,int dy,bool sizing){
   var b=BoardBounds();
@@ -114,16 +151,17 @@ partial class ViewCard : Panel {
    start.Width=Math.Max(295,Math.Min(b.Right-start.X,start.Width+dx));
    start.Height=Math.Max(168,Math.Min(Parent.ClientSize.Height,start.Height+dy));
   }else{
-   start.X=Math.Max(0,Math.Min(b.Width-start.Width,start.X+dx));
+   start.X=Math.Max(b.Left,Math.Min(b.Right-start.Width,start.X+dx));
    start.Y=Math.Max(b.Top,Math.Min(b.Bottom-42,start.Y+dy));
   }
-  MoveCard(start);
+  MoveCard(start,sizing);
  }
 }
 
 partial class MainForm {
  readonly Panel view=new Panel{Dock=DockStyle.Fill,AllowDrop=true};
  readonly Panel boardHost=new Panel{Dock=DockStyle.Fill};
+ readonly HScrollBar boardAcross=new HScrollBar{Dock=DockStyle.Bottom,Visible=false,SmallChange=55};
  readonly VScrollBar boardScroll=new VScrollBar{Dock=DockStyle.Right,Visible=false,SmallChange=55};
  readonly Dictionary<PanelSpec,ViewCard> cards=new Dictionary<PanelSpec,ViewCard>();
  readonly Label welcome=new Label{Dock=DockStyle.Fill,BackColor=Color.White,TextAlign=ContentAlignment.MiddleCenter,ForeColor=Color.SlateGray,AllowDrop=true};
@@ -131,14 +169,15 @@ partial class MainForm {
  bool layingOut;
  const int Gap=9;
  int PageWidth{get{return Math.Max(300,boardHost.ClientSize.Width);}}
- int PageHeight{get{return Math.Max(170,boardHost.ClientSize.Height);}}
+ int PageHeight{get{return Math.Max(170,boardHost.ClientSize.Height-(boardAcross.Visible?boardAcross.Height:0));}}
  PanelSpec ActiveChart{get{return plan.Active>=0&&plan.Active<plan.Charts.Count?plan.Charts[plan.Active]:null;}}
  void InitBoard(){
-  boardHost.Controls.Add(view);boardHost.Controls.Add(boardScroll);
+  boardHost.Controls.Add(view);boardHost.Controls.Add(boardScroll);boardHost.Controls.Add(boardAcross);
   startPanel=new StartPanel(()=>Guard(()=>LoadFile(Open(Openable).FirstOrDefault())),()=>Guard(Demo),()=>Guard(FindAction));
   view.Controls.Add(welcome);view.Controls.Add(startPanel);
   boardHost.Resize+=(o,e)=>Arrange();
   boardScroll.ValueChanged+=(o,e)=>Arrange();
+  boardAcross.ValueChanged+=(o,e)=>Arrange();
   foreach(var target in new Control[]{view,welcome,startPanel}){
    target.DragEnter+=(o,e)=>{if(e.Data.GetDataPresent(SignalLabInfo.SignalFormat)||e.Data.GetDataPresent(DataFormats.FileDrop))e.Effect=DragDropEffects.Copy;};
    target.DragDrop+=(o,e)=>Guard(()=>{
@@ -161,34 +200,74 @@ partial class MainForm {
   if(enlarged!=null&&chart!=enlarged){enlarged=chart;Arrange();}
   foreach(var pair in cards)pair.Value.Highlight(pair.Key==chart,pair.Key==enlarged);
   var tile=cards[chart];tile.BringToFront();
-  if(reveal&&boardScroll.Visible){
-   int offset=boardScroll.Value;
-   if(tile.Top<0)offset+=tile.Top;
-   else if(tile.Bottom>PageHeight)offset+=tile.Bottom-PageHeight;
-   boardScroll.Value=Math.Max(0,Math.Min(boardScroll.Maximum-boardScroll.LargeChange+1,offset));
+  if(reveal){
+   Reveal(boardAcross,tile.Left,tile.Right);
+   Reveal(boardScroll,tile.Top,tile.Bottom);
   }
+ }
+ static void Reveal(ScrollBar bar,int low,int high){
+  if(!bar.Visible)return;
+  int delta=low<0||high-low>=bar.LargeChange?low:Math.Max(0,high-bar.LargeChange);
+  bar.Value=Math.Max(0,Math.Min(bar.Maximum-bar.LargeChange+1,bar.Value+delta));
  }
  void ToggleView(PanelSpec spec){
   enlarged=enlarged==spec?null:spec;
   Arrange();SelectView(spec,true);
  }
  ViewBox StoreBounds(Rectangle bounds){
-  return new ViewBox{X=(double)bounds.X/PageWidth,Y=(double)(bounds.Y+boardScroll.Value)/PageHeight,
-   W=(double)bounds.Width/PageWidth,H=(double)bounds.Height/PageHeight};
+  int w=Math.Max(1,view.ClientSize.Width);
+  return new ViewBox{X=(double)(bounds.X+boardAcross.Value)/w,Y=(double)(bounds.Y+boardScroll.Value)/PageHeight,
+   W=(double)bounds.Width/w,H=(double)bounds.Height/PageHeight};
  }
- void SetBoundsFor(PanelSpec chart,Rectangle bounds){
+ void SwapViews(PanelSpec source,PanelSpec target){
+  int a=plan.Charts.IndexOf(source),b=plan.Charts.IndexOf(target);
+  plan.Charts[a]=target;plan.Charts[b]=source;plan.Active=b;
+  Arrange();SelectView(source,true);
+ }
+ void FreeLayout(){
+  if(enlarged!=null){enlarged=null;Arrange();}
+  if(plan.Arrangement=="free")return;
+  foreach(var pair in cards)pair.Key.Position=StoreBounds(pair.Value.Bounds);
+  plan.Arrangement="free";
+  foreach(var tile in cards.Values)tile.SwapOnDrag=false;
+ }
+ // Snap each axis independently to the nearest aligned edge or standard gutter.
+ int SnapEdge(int start,int end,bool sizing,int first,int last,IEnumerable<Rectangle> others,bool horizontal){
+  int best=Px(7)+1;
+  Action<int> consider=delta=>{if(Math.Abs(delta)<Math.Abs(best))best=delta;};
+  if(!sizing)consider(first-start);
+  consider(last-end);
+  foreach(var rect in others){
+   int low=horizontal?rect.Left:rect.Top,high=horizontal?rect.Right:rect.Bottom;
+   if(!sizing){consider(low-start);consider(high+Gap-start);}
+   consider(high-end);consider(low-Gap-end);
+   if(sizing)consider((high-low)-(end-start));
+  }
+  return best>Px(7)?0:best;
+ }
+ void SetBoundsFor(PanelSpec chart,Rectangle bounds,bool sizing){
   if(enlarged!=null)return;
-  if(plan.Arrangement!="free"){
-   foreach(var pair in cards)pair.Key.Position=StoreBounds(pair.Value.Bounds);
-   plan.Arrangement="free";
+  FreeLayout();
+  if((ModifierKeys&Keys.Alt)==0){
+   var others=cards.Where(p=>p.Key!=chart).Select(p=>p.Value.Bounds);
+   int dx=SnapEdge(bounds.Left,bounds.Right,sizing,-boardAcross.Value,view.ClientSize.Width,others,true);
+   int dy=SnapEdge(bounds.Top,bounds.Bottom,sizing,-boardScroll.Value,PageHeight,others,false);
+   if(sizing){
+    bounds.Width=Math.Max(295,bounds.Width+dx);
+    bounds.Height=Math.Max(168,Math.Min(PageHeight,bounds.Height+dy));
+   }else{
+    bounds.X=Math.Max(-boardAcross.Value,bounds.X+dx);
+    bounds.Y=Math.Max(-boardScroll.Value,bounds.Y+dy);
+   }
   }
   chart.Position=StoreBounds(bounds);
   Arrange();
  }
  Rectangle FreeRect(ViewBox p,int w,int h){
-  int width=Math.Max(295,Math.Min(w,(int)Math.Round(p.W*w)));
-  int height=Math.Max(168,Math.Min(h,(int)Math.Round(p.H*h)));
-  return new Rectangle(Math.Max(0,Math.Min(w-width,(int)Math.Round(p.X*w))),Math.Max(0,(int)Math.Round(p.Y*h)),width,height);
+  int x=(int)Math.Round(p.X*w),y=(int)Math.Round(p.Y*h);
+  int width=Math.Max(295,Math.Min(w,(int)Math.Round((p.X+p.W)*w)-x));
+  int height=Math.Max(168,Math.Min(h,(int)Math.Round((p.Y+p.H)*h)-y));
+  return new Rectangle(Math.Max(0,p.X+p.W>1.000001?x:Math.Min(w-width,x)),Math.Max(0,y),width,height);
  }
  static Rectangle EmptySlot(List<Rectangle> used,int width,int height){
   int blockWidth=width>=600?(width-Gap)/2:width;
@@ -206,7 +285,13 @@ partial class MainForm {
  Dictionary<PanelSpec,Rectangle> Positions(PanelSpec[] shown,int w,int h){
   var result=new Dictionary<PanelSpec,Rectangle>();
   if(shown.Length==0)return result;
-  if(plan.Arrangement=="free"){
+  if(plan.Arrangement=="grid"&&plan.Grid!=null){
+   var grid=plan.Grid;
+   int n=shown.Length;
+   int width=Math.Max(w,grid.UsedColumns(n)*(Math.Max(295,Px(234))+Gap)-Gap);
+   int height=Math.Max(h,grid.UsedRows(n)*(Math.Max(168,Px(150))+Gap)-Gap);
+   for(int i=0;i<n;i++)result[shown[i]]=grid.Cell(i,n,width,height,Gap);
+  }else if(plan.Arrangement=="free"){
    foreach(var item in shown)if(item.Position!=null)result[item]=FreeRect(item.Position,w,h);
    foreach(var item in shown)if(item.Position==null)result[item]=EmptySlot(result.Values.ToList(),w,h);
   }else{
@@ -226,27 +311,37 @@ partial class MainForm {
   }
   return result;
  }
+ static void SetScroll(ScrollBar bar,int size,int extent){
+  bar.Visible=extent>size;
+  bar.LargeChange=size;bar.Maximum=Math.Max(size,extent)-1;
+  bar.Value=Math.Min(bar.Value,Math.Max(0,extent-size));
+ }
  void Arrange(){
   if(layingOut||view.IsDisposed||boardHost.ClientSize.Width<300||boardHost.ClientSize.Height<170)return;
   layingOut=true;view.SuspendLayout();
   try{
    var shown=plan.Charts.Where(p=>cards.ContainsKey(p)).ToArray();
-   int w=PageWidth,h=PageHeight;
+   int w=PageWidth,h=boardHost.ClientSize.Height;
    var bounds=Positions(shown,w,h);
-   int extent=bounds.Count==0?h:bounds.Values.Max(r=>r.Bottom);
-   bool scroll=enlarged==null&&extent>h;
-   if(scroll){
-    w-=boardScroll.Width;
-    bounds=Positions(shown,w,h);extent=bounds.Values.Max(r=>r.Bottom);
+   // Either scrollbar can make the other necessary.
+   bool horizontal=false,vertical=false;
+   while(enlarged==null){
+    bool moreX=!horizontal&&bounds.Values.Any(r=>r.Right>w);
+    bool moreY=!vertical&&bounds.Values.Any(r=>r.Bottom>h);
+    if(!moreX&&!moreY)break;
+    if(moreX){horizontal=true;h-=boardAcross.Height;}
+    if(moreY){vertical=true;w-=boardScroll.Width;}
+    bounds=Positions(shown,w,h);
    }
-   boardScroll.Visible=scroll;boardScroll.LargeChange=h;boardScroll.Maximum=Math.Max(h,extent)-1;
-   boardScroll.Value=scroll?Math.Min(boardScroll.Value,Math.Max(0,extent-h)):0;
+   SetScroll(boardAcross,w,horizontal?bounds.Values.Max(r=>r.Right):w);
+   SetScroll(boardScroll,h,vertical?bounds.Values.Max(r=>r.Bottom):h);
    foreach(var spec in shown){
-    var tile=cards[spec];tile.Visible=enlarged==null||enlarged==spec;
+    var tile=cards[spec];tile.SwapOnDrag=plan.Arrangement!="free"&&shown.Length>1;
+    tile.Visible=enlarged==null||enlarged==spec;
     var rect=bounds[spec];
     if(plan.Arrangement=="free"&&spec.Position==null)
-     spec.Position=new ViewBox{X=(double)rect.X/PageWidth,Y=(double)rect.Y/h,W=(double)rect.Width/PageWidth,H=(double)rect.Height/h};
-    rect.Y-=boardScroll.Value;
+     spec.Position=new ViewBox{X=(double)rect.X/w,Y=(double)rect.Y/h,W=(double)rect.Width/w,H=(double)rect.Height/h};
+    rect.X-=boardAcross.Value;rect.Y-=boardScroll.Value;
     tile.Bounds=spec==enlarged?new Rectangle(0,0,w,h):rect;
     tile.Highlight(spec==ActiveChart,spec==enlarged);
    }
@@ -286,8 +381,10 @@ partial class MainForm {
      tile.Settings=()=>Guard(()=>{if(spec.Columns.Length==0)PickFor(spec);else EditChart(spec);});
      tile.Fill=()=>Guard(()=>PickFor(spec));
      tile.CloneCard=()=>Duplicate(spec);
-     tile.MoveCard=bounds=>SetBoundsFor(spec,bounds);
-     tile.BoardBounds=()=>new Rectangle(0,-boardScroll.Value,view.ClientSize.Width,PageHeight+boardScroll.Value);
+     tile.MoveCard=(bounds,sizing)=>SetBoundsFor(spec,bounds,sizing);
+     tile.SwapCard=dest=>SwapViews(spec,dest);
+     tile.RemoveKey=key=>Guard(()=>RemoveFromView(spec,key));
+     tile.BoardBounds=()=>new Rectangle(-boardAcross.Value,-boardScroll.Value,view.ClientSize.Width+boardAcross.Value,PageHeight+boardScroll.Value);
      tile.DropKey=key=>Guard(()=>AddTo(spec,new[]{key}));
      tile.LoadCsv=file=>Guard(()=>LoadFile(file));
     }
@@ -306,8 +403,11 @@ partial class MainForm {
   return candidate;
  }
  void AddBlank(){AddView(new string[0],null);}
+ static string ViewTitle(string[] keys){
+  return keys.Length==0?"空白视图":string.Join(" · ",keys.Take(4))+(keys.Length>4?" …":"");
+ }
  void AddView(string[] keys,string label){
-  if(string.IsNullOrWhiteSpace(label))label=keys.Length==0?"空白视图":string.Join(" · ",keys.Take(4))+(keys.Length>4?" …":"");
+  if(string.IsNullOrWhiteSpace(label))label=ViewTitle(keys);
   AddPanel(new PanelSpec{Title=UniqueTitle(label),Columns=keys});
  }
  void AddPanel(PanelSpec spec){

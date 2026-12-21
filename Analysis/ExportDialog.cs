@@ -135,6 +135,7 @@ partial class ExportDialog:SignalLabForm {
     string mm=output.WidthMm.ToString("0.##")+" × "+output.HeightMm.ToString("0.##")+" mm";
     detail.Text=opt.Vector?mm+"    ·    "+opt.Format.ToUpperInvariant()+" 矢量图，按毫米设置尺寸，无需设置 DPI。":
      output.WidthPx+" × "+output.HeightPx+" px    ·    "+mm+"    ·    "+opt.Dpi+" DPI";
+    if(opt.Format=="emf")detail.Text=mm+"    ·    EMF 高清矢量图。文件缩略图可能模糊，建议打开原文件查看。";
     if(output.Reduced)detail.Text+="    小尺寸排版将等比缩小文字和线宽。";
    }else detail.Text="当前模板没有可预览的图表。导出时按每个文件的数据排版。";
    Result=opt;save.Enabled=true;return true;

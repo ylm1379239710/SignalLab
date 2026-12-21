@@ -131,7 +131,7 @@ partial class MainForm {
   var json=new JavaScriptSerializer();
   var copy=json.Deserialize<Template>(json.Serialize(plan));copy.Cursors=PinSnapshot();
   Data next;
-  try{next=Plot.Run(file,copy);}
+  try{next=LoadingWindow.Run(this,"正在读取并复用分析",file,()=>Plot.Run(file,copy));}
   catch(Exception e){throw new Exception("未切换文件，当前分析已保留。请检查时间列、信号名和分段条件。\r\n"+e.Message,e);}
   int count=copy.Cursors.Count;
   if(!LeaveProject())return;

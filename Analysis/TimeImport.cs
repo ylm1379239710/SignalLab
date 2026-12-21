@@ -265,7 +265,10 @@ sealed partial class TimeImport:SignalLabForm {
   try{
    if(!ready)return;
    int i=type.SelectedIndex;
-   Result=Data.Load(source,i==0?number.Text:null,i==0?scales[unit.SelectedIndex]:1,i==8,Mapping(),table);
+   string time=i==0?number.Text:null;
+   double scale=i==0?scales[unit.SelectedIndex]:1;
+   var calendar=Mapping();var options=table;
+   Result=LoadingWindow.Run(this,"正在导入数据",source.Name,report=>Data.Load(source,time,scale,i==8,calendar,options,report));
    DialogResult=DialogResult.OK;
   }catch(Exception e){Problem(e.Message,e.Message.StartsWith("时间列")||e.Message.StartsWith("找不到数值列"));}
  }

@@ -54,6 +54,7 @@ public class Template {
  public bool ByRow;
  public int Panels=1;
  public string Arrangement="tile";
+ public ViewGrid Grid;
  public int Active;
 }
 public class Span {
@@ -117,7 +118,7 @@ partial class Data {
  public static Data Load(string path,string time=null,double scale=1,bool byRow=false,CalendarMapping calendar=null,TableOptions options=null){
   return Load(new TableSource(path),time,scale,byRow,calendar,options);
  }
- internal static Data Load(TableSource source,string time=null,double scale=1,bool byRow=false,CalendarMapping calendar=null,TableOptions options=null){
+ internal static Data Load(TableSource source,string time=null,double scale=1,bool byRow=false,CalendarMapping calendar=null,TableOptions options=null,Action<int> progress=null){
   var d=new Data{ByRow=byRow,Table=options};
   using(var p=new TableReader(source,options)){
    var h=Header(p);d.TableDescription=p.Description;
@@ -135,12 +136,14 @@ partial class Data {
    double previous=double.NegativeInfinity;
    var relative=new List<double>();
    var cols=h.Select(x=>skip.Contains(x)?null:new List<double>()).ToArray();
+   var values=new double[h.Length];
+   bool fast=false;int count=0;
    do{
     if(reader!=null)relative.Add(reader.Read(row,n));
     for(int j=0;j<h.Length;j++){
      if(cols[j]==null)continue;
-     double x;
-     if(!double.TryParse(row[j],NumberStyles.Float,CultureInfo.InvariantCulture,out x)||!Ok(x))x=double.NaN;
+     double x=values[j];
+     if(!fast&&(!double.TryParse(row[j],NumberStyles.Float,CultureInfo.InvariantCulture,out x)||!Ok(x)))x=double.NaN;
      if(j==timeIndex){
       double moment=x*scale;
       if(!Ok(moment)||moment<=previous){
@@ -151,8 +154,11 @@ partial class Data {
      }
      cols[j].Add(x);
     }
-    n=p.LineNumber;row=p.ReadFields();
-   }while(row!=null);
+    if(progress!=null&&(++count&8191)==0)progress(count);
+    n=p.LineNumber;
+    fast=reader==null&&p.TryNumbers(values);
+    if(!fast)row=p.ReadFields();
+   }while(fast||row!=null);
    for(int j=0;j<h.Length;j++)if(cols[j]!=null&&cols[j].Any(Ok))d.Y.Add(h[j],cols[j].ToArray());
    d.Time=time;
    if(reader!=null){

@@ -29,7 +29,7 @@ sealed class TableSource {
  }
  public TextReader Open(){
   if(IsPaste)return new StringReader(text);
-  return new StreamReader(Name,encoding,true);
+  return new StreamReader(Name,encoding,true,65536);
  }
 }
 
@@ -52,8 +52,11 @@ sealed class TableReader:IDisposable {
    default:return s;
   }
  }
- readonly TextFieldParser delimited;
- readonly TextReader whitespace;
+ TextFieldParser delimited;
+ readonly TableSource source;
+ readonly TextReader input;
+ readonly char[] separatorChar;
+ readonly bool whitespace,fastNumbers;
  readonly int headerWidth;
  string next;
  long number;
@@ -192,28 +195,88 @@ sealed class TableReader:IDisposable {
  public TableReader(TableSource source,TableOptions options=null){
   var match=Detect(source,options);
   Separator=match.Separator;HeaderRow=match.Row;headerWidth=match.Width;
-  if(Separator==Spaces||Separator==Wide){
-   whitespace=source.Open();
-   for(number=0;number<HeaderRow-1;number++)whitespace.ReadLine();
-   Advance();
-  }else{
-   delimited=new TextFieldParser(source.Open());
-   delimited.SetDelimiters(Separator);
-   for(int i=1;i<HeaderRow;i++)delimited.ReadLine();
-  }
+  this.source=source;separatorChar=new[]{Separator[0]};
+  whitespace=Separator==Spaces||Separator==Wide;
+  fastNumbers=Separator!=Wide&&"0123456789.+-eE".IndexOf(Separator[0])<0;
+  input=source.Open();
+  for(number=0;number<HeaderRow-1;number++)input.ReadLine();
+  Advance();
  }
  void Advance(){
-  do{next=whitespace.ReadLine();number++;}while(next!=null&&string.IsNullOrWhiteSpace(next));
+  do{next=input.ReadLine();number++;}while(next!=null&&string.IsNullOrWhiteSpace(next));
+ }
+ // Ordinary decimal sensor rows need neither a string nor a culture lookup per cell.
+ // Leave the line untouched on any unusual field so ReadFields handles the full grammar.
+ public bool TryNumbers(double[] values){
+  if(!fastNumbers||delimited!=null||next==null)return false;
+  string s=next;int i=0,len=s.Length;
+  char sep=Separator[0];bool spaces=Separator==Spaces;
+  for(int j=0;j<values.Length;j++){
+   if(spaces)while(i<len&&Gap(s[i]))i++;
+   bool quoted=i<len&&s[i]=='"';
+   if(quoted)i++;
+   int field=i;
+   bool negative=i<len&&s[i]=='-';
+   if(negative||i<len&&s[i]=='+')i++;
+   int start=i;
+   long value=0;
+   while(i<len&&(uint)(s[i]-'0')<=9)value=value*10+s[i++]-'0';
+   int digits=i-start,places=0;
+   if(i<len&&s[i]=='.'){
+    start=++i;
+    while(i<len&&(uint)(s[i]-'0')<=9)value=value*10+s[i++]-'0';
+    places=i-start;digits+=places;
+   }
+   // Preserve .NET Framework rounding for long fractions and scientific notation.
+   if(digits>15||places>4||i<len&&(s[i]=='e'||s[i]=='E')){
+    while(i<len&&s[i]!='"'&&!(spaces?Gap(s[i]):s[i]==sep))i++;
+    double x;
+    values[j]=double.TryParse(s.Substring(field,i-field),NumberStyles.Float,CultureInfo.InvariantCulture,out x)&&Data.Ok(x)?x:double.NaN;
+   }else if(digits!=0){
+    double x=places==0?value:value/Powers[places];
+    values[j]=negative&&value!=0?-x:x;
+   }else if(i==field&&(!spaces||quoted))values[j]=double.NaN;
+   else return false;
+   if(quoted&&(i==len||s[i++]!='"'))return false;
+   if(j+1<values.Length){
+    if(i==len||!(spaces?Gap(s[i]):s[i]==sep))return false;
+    i++;
+   }
+  }
+  if(spaces)while(i<len&&Gap(s[i]))i++;
+  if(i!=len)return false;
+  Advance();return true;
+ }
+ static readonly double[] Powers={1,10,100,1000,1e4};
+ string[] SimpleFields(){
+  var fields=next.Split(separatorChar);
+  for(int i=0;i<fields.Length;i++){
+   string field=fields[i].Trim();
+   if(field.IndexOf('"')>=0){
+    if(field.Length<2||field[0]!='"'||field.IndexOf('"',1)!=field.Length-1)return null;
+    field=field.Substring(1,field.Length-2).Trim();
+   }
+   fields[i]=field;
+  }
+  return fields;
  }
  public string[] ReadFields(){
-  string[] fields;
+  string[] fields=null;
   long line=LineNumber;
+  if(delimited==null){
+   if(next==null)return null;
+   fields=whitespace?Split(next,number,Separator==Wide):SimpleFields();
+   if(fields!=null)Advance();
+   else{
+    // The full CSV parser handles embedded delimiters, escaped quotes and line breaks.
+    delimited=new TextFieldParser(source.Open());
+    delimited.SetDelimiters(Separator);
+    for(long i=1;i<number;i++)delimited.ReadLine();
+   }
+  }
   if(delimited!=null){
    try{fields=delimited.ReadFields();}
    catch(MalformedLineException ex){throw new InvalidDataException("第 "+ex.LineNumber+" 行无法按“"+Label(Separator)+"”拆分，请检查引号和分隔符。",ex);}
-  }else{
-   if(next==null)return null;
-   fields=Split(next,number,Separator==Wide);Advance();
   }
   if(fields==null)return null;
   if(columns==0){
@@ -227,6 +290,6 @@ sealed class TableReader:IDisposable {
  }
  public void Dispose(){
   if(delimited!=null)delimited.Dispose();
-  if(whitespace!=null)whitespace.Dispose();
+  input.Dispose();
  }
 }

@@ -163,7 +163,7 @@ partial class Scope {
    if(key!=null)label+="\r\n"+key+"   "+(Data.Ok(DisplayValue(pin,key))?Data.Num(DisplayValue(pin,key)):"—")+(IsAbscissa(key)?"":" "+Chart.YUnit);
    if(!PinVisible(pin))label+="\r\n* 当前时间范围外";
    SetReadTip(label);
-  }else if(key!=null&&p.X<readArea.Left+nameWidth)SetReadTip(key+(IsAbscissa(key)?"":"   单击切换显隐，右键改名和样式"));
+  }else if(key!=null&&p.X<readArea.Left+nameWidth)SetReadTip(key+(IsAbscissa(key)?"":"   单击切换显隐，右键设置样式或从此视图移除"));
   else SetReadTip("滚轮浏览曲线，Shift + 滚轮切换游标");
   return true;
  }

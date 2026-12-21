@@ -67,7 +67,7 @@ partial class MainForm:SignalLabForm {
   if(file==null)return;
   if(ProjectFile.Matches(file)){OpenProject(file);return;}
   Data d;
-  try{d=Data.Load(file);}
+  try{d=LoadingWindow.Run(this,"正在读取数据",file,report=>Data.Load(new TableSource(file),progress:report));}
   catch(Exception e){
    if(e is InvalidDataException||e.Message.StartsWith("时间列")||e.Message.StartsWith("缺少信号列")||e.Message.StartsWith("找不到数值列")){Import(file,e.Message);return;}
    throw;
@@ -78,7 +78,7 @@ partial class MainForm:SignalLabForm {
   if(!LeaveProject())return false;
   Remember();project=null;
   bool prepared=data==null&&plan.Charts.Count>0;
-  if(!prepared)plan=new Template();
+  if(!prepared&&data!=null)plan=new Template();
   path=file;data=d;plan.Table=d.Table;plan.Calendar=d.Mapping;plan.Time=d.Time;plan.Scale=scale;plan.ByRow=byRow;
   enlarged=null;hideFormula();
   name.Clear();expr.Clear();RefreshLists();
@@ -166,7 +166,13 @@ partial class MainForm:SignalLabForm {
   }
   status.Text="已新增 "+r.Name+"     |     "+data.Y[r.Name].Count(Data.Ok)+" 个有效值";
  }
- void Apply(Template t,bool replace=false){Need();var d=project!=null||!Path.IsPathRooted(path)||!File.Exists(path)?data.ApplyToSnapshot(t):Plot.Run(path,t);if(replace)Remember();data=d;plan=t;RefreshLists();RestorePins(t.Cursors);}
+ void Apply(Template t,bool replace=false){
+  Need();
+  var source=data;var file=path;bool portable=project!=null;
+  var d=LoadingWindow.Run(this,"正在应用分析模板",file,()=>
+   portable||!Path.IsPathRooted(file)||!File.Exists(file)?source.ApplyToSnapshot(t):Plot.Run(file,t));
+  if(replace)Remember();data=d;plan=t;RefreshLists();RestorePins(t.Cursors);
+ }
  void SavePlan(){Need();string f=SaveAs("分析模板","json");if(f!=null){plan.Cursors=PinSnapshot();Plot.Write(f,plan);}}
  void LoadPlan(){string f=Open("分析模板|*.json").FirstOrDefault();if(f!=null)Apply(Plot.Read(f),true);}
  void SaveData(){var s=Selected();string f=SaveAs("计算数据_"+Plot.Safe(s.Name),"csv");if(f!=null)data.Save(f,s);}
@@ -205,7 +211,7 @@ partial class MainForm:SignalLabForm {
   string file=Open("分析模板|*.json").FirstOrDefault();if(file==null)return;
   var t=Plot.Read(file);var files=Open(Files,true);if(files.Length==0)return;
   Data sample=null;
-  try{sample=Plot.Run(files[0],t);}catch(Exception){/* Keep per-file errors in the batch log. */}
+  try{sample=LoadingWindow.Run(this,"正在读取首份数据",files[0],()=>Plot.Run(files[0],t));}catch(Exception){/* Keep per-file errors in the batch log. */}
   if(!ChooseImage(t,sample,t.Charts.FirstOrDefault(p=>p.Columns.Length>0),sample==null?null:sample.Phases[0],t.Cursors,true))return;
   string root=Folder();if(root==null)return;
   Directory.CreateDirectory(root);
@@ -213,7 +219,7 @@ partial class MainForm:SignalLabForm {
   var log=new List<string>();
   foreach(string input in files){
    try{
-    var d=input==files[0]&&sample!=null?sample:Plot.Run(input,t);
+    var d=input==files[0]&&sample!=null?sample:LoadingWindow.Run(this,"正在读取数据  "+(n+1)+" / "+files.Length,input,()=>Plot.Run(input,t));
     string f=Path.Combine(root,(++n)+"_"+Plot.Safe(Path.GetFileNameWithoutExtension(input)));
     total+=Plot.Export(f,d,t.Charts,d.Phases,t.Cursors,t.Output);d.Save(Path.Combine(f,"数据.csv"),d.Phases[0]);
     log.Add("完成 "+input);
@@ -226,12 +232,21 @@ partial class MainForm:SignalLabForm {
   Application.EnableVisualStyles();
   Application.SetCompatibleTextRenderingDefault(false);
   if(args.Length==1&&args[0]=="--associate")return ProjectAssociation.Register(false)?0:2;
-  ProjectAssociation.OnLaunch();
-  var form=new MainForm();
-  var local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-  form.Shown+=(o,e)=>form.StartWorkspace(SignalLabInfo.Workspace(local),args.Length>0?args[0]:null,
-   SignalLabInfo.LegacyWorkspace(local));
-  form.Shown+=(o,e)=>form.CheckUpdates(true);
-  Application.Run(form);form.RestartIfUpdated();return 0;
+  using(var splash=new LoadingWindow("正在启动工作台")){
+   splash.Show();splash.Update();
+   ProjectAssociation.OnLaunch();
+   var form=new MainForm{Opacity=0};
+   var local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+   form.Shown+=(o,e)=>{
+    try{
+     form.StartWorkspace(SignalLabInfo.Workspace(local),args.Length>0?args[0]:null,SignalLabInfo.LegacyWorkspace(local));
+     form.Refresh();
+    }finally{
+     form.Opacity=1;splash.Close();
+    }
+    form.CheckUpdates(true);
+   };
+   Application.Run(form);form.RestartIfUpdated();return 0;
+  }
  }
 }

@@ -81,8 +81,10 @@ partial class MainForm {
   restoring=true;recentFile=Path.Combine(folder,"recent-projects.txt");
   try{
    try{
-    if(priorFolder!=null)SignalLabInfo.ImportWorkspace(priorFolder,folder);
-    storage=new WorkspaceStore(folder);
+    storage=LoadingWindow.Run(this,"正在准备本地工作区",null,()=>{
+     if(priorFolder!=null)SignalLabInfo.ImportWorkspace(priorFolder,folder);
+     return new WorkspaceStore(folder);
+    });
    }
    catch(Exception ex){
     SaveStatus("此窗口未开启自动保存","请检查其他运行中的 "+SignalLabInfo.Name+" 窗口和目录写入权限。"+ex.Message,true);
@@ -92,7 +94,8 @@ partial class MainForm {
    if(requestedFile!=null)Guard(()=>LoadFile(requestedFile));
    if(!Autosaving||data!=null)return;
    UseWaitCursor=true;
-   Data source;var s=storage.Load(out source);
+   Data source=null;
+   var s=LoadingWindow.Run(this,"正在恢复上次工作区",null,()=>storage.Load(out source));
    if(s==null)return;
    InstallWorkspace(s,source);
    if(!storage.UsedBackup)lastSaved=CaptureWorkspace().Json;

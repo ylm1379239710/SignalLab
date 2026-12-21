@@ -87,8 +87,6 @@ partial class ViewCard {
   if(previous!=null&&previous.Equals(next)){next.Dispose();return;}
   titleFace=next;
   caption.Font=titleFace;bar.Height=Math.Max(31*dpi/96,titleFace.Height+8*dpi/96);
-  foreach(var button in new[]{legendHome,readingsButton,zoomInButton,zoomOutButton,resetButton,sizeButton,deleteButton})
-   button.Width=(button==legendHome?74:button==readingsButton?77:27)*dpi/96;
   if(previous!=null)previous.Dispose();
  }
 }

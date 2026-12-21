@@ -60,18 +60,27 @@ partial class Plot {
  sealed partial class PaperChart {
   readonly ImageSettings settings;
   internal readonly OutputSize Output=new OutputSize();
-  // EMF frames are in 0.01 mm. Office counts both endpoints of the reference-device
-  // bounds when inserting at 96 px/in. Match the nearest pixel while keeping the exact frame.
+  // EMF frames use 0.01 mm. Some viewers rasterize once at the reference size.
+  // Use finer coordinates without forcing a huge preview for large paper sizes.
   const int ReferenceMm=2540;
-  static int ReferencePixels(float length){
+  static int ReferencePixels(float length,int dpi){
    double mm=length/100.0;
-   double lastPixel=Math.Max(1,Math.Round(mm*96/25.4)-1);
+   double lastPixel=Math.Max(1,Math.Round(mm*dpi/25.4)-1);
    return (int)Math.Round(lastPixel*ReferenceMm/mm);
   }
-  static void SetEmfDevice(Stream stream,Size device){
+  static void SetEmfDevice(Stream stream,Size device,int dpi){
    stream.Position=0;
+   long logicalDpi;
    using(var reader=new BinaryReader(stream,System.Text.Encoding.UTF8,true)){
-    if(reader.ReadInt32()!=1||reader.ReadInt32()<108)throw new InvalidDataException("无法写入 EMF 文件头。");
+    int kind=reader.ReadInt32(),header=reader.ReadInt32();
+    if(kind!=1||header<108||header>stream.Length-44)throw new InvalidDataException("无法写入 EMF 文件头。");
+    // GDI+ puts the EMF+ header in the first EMR_GDICOMMENT. Check its signature
+    // before replacing the screen DPI, which Office uses to size the drawing.
+    stream.Position=header;
+    if(reader.ReadInt32()!=70||reader.ReadInt32()<44||reader.ReadInt32()<32||
+       reader.ReadInt32()!=0x2B464D45||reader.ReadUInt16()!=0x4001)
+     throw new InvalidDataException("未找到 EMF+ 文件头。");
+    logicalDpi=header+36;
    }
    using(var writer=new BinaryWriter(stream,System.Text.Encoding.UTF8,true)){
     // ENHMETAHEADER.szlDevice, szlMillimeters and szlMicrometers must agree.
@@ -80,25 +89,30 @@ partial class Plot {
     writer.Write(ReferenceMm);writer.Write(ReferenceMm);
     stream.Position=100;
     writer.Write(ReferenceMm*1000);writer.Write(ReferenceMm*1000);
+    stream.Position=logicalDpi;
+    writer.Write(dpi);writer.Write(dpi);
    }
   }
   public void Emf(string file){
    var frame=new RectangleF(0,0,(float)Math.Round(Output.WidthMm*100),(float)Math.Round(Output.HeightMm*100));
    if(frame.Width<1||frame.Height<1)throw new Exception("EMF 的宽高不能小于 0.01 mm。");
-   var device=new Size(ReferencePixels(frame.Width),ReferencePixels(frame.Height));
+   int dpi=Math.Max(1,Math.Min(1200,(int)(8192.0*2540/Math.Max(frame.Width,frame.Height))));
+   var device=new Size(ReferencePixels(frame.Width,dpi),ReferencePixels(frame.Height,dpi));
    using(var dot=new Bitmap(1,1))
    using(var reference=Graphics.FromImage(dot)){
     var dc=reference.GetHdc();
     try{
      using(var stream=File.Create(file)){
-      using(var emf=new Metafile(stream,dc,frame,MetafileFrameUnit.GdiCompatible,EmfType.EmfOnly))
+      using(var emf=new Metafile(stream,dc,frame,MetafileFrameUnit.GdiCompatible,EmfType.EmfPlusDual))
       using(g=Graphics.FromImage(emf)){
        g.PageUnit=GraphicsUnit.Pixel;
+       g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+       g.TextRenderingHint=System.Drawing.Text.TextRenderingHint.AntiAlias;
        g.ScaleTransform(frame.Width*device.Width/(100.0f*ReferenceMm*W),frame.Height*device.Height/(100.0f*ReferenceMm*height));
        g.FillRectangle(Brushes.White,0,0,W,height);
        Paint();
       }
-      SetEmfDevice(stream,device);
+      SetEmfDevice(stream,device,dpi);
      }
     }finally{reference.ReleaseHdc(dc);}
    }

@@ -4,6 +4,7 @@ using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
 partial class ViewCard {
+ bool compactTools;
  internal Button legendHome,readingsButton, zoomInButton, zoomOutButton, resetButton, sizeButton, deleteButton;
  public Action<bool> AllReadings;
  public void SetReadings(bool on){
@@ -22,7 +23,7 @@ partial class ViewCard {
  }
  void AddChartTools(){
   legendHome=AddTool("图例复位","只将图例移回上方，保留名称、字体和线条设置",()=>Plot.RestoreLegend(),
-   (g,b)=>TextRenderer.DrawText(g,"图例复位",Font,b.ClientRectangle,Color.FromArgb(19,89,155),
+   (g,b)=>TextRenderer.DrawText(g,compactTools?"复位":"图例复位",Font,b.ClientRectangle,Color.FromArgb(19,89,155),
     TextFormatFlags.VerticalCenter|TextFormatFlags.HorizontalCenter|TextFormatFlags.SingleLine),74);
   readingsButton=AddTool("游标读数","显示游标时间与各曲线值。Shift + 单击同步所有图表",()=>{
    if((ModifierKeys&Keys.Shift)!=0)AllReadings(!Spec.ShowReadings);
@@ -37,7 +38,14 @@ partial class ViewCard {
  }
  internal void SyncChartTools(){
   bool hasCurves=Spec.Columns.Length>0;
-  legendHome.Visible=hasCurves&&Spec.Legend.Inside;
+  bool home=hasCurves&&Spec.Legend.Inside;
+  int dpi=SignalLabForm.DpiOf(this);
+  compactTools=Width<(home?344:270)*dpi/96;
+  int width=(compactTools?22:27)*dpi/96;
+  legendHome.Width=(compactTools?40:74)*dpi/96;
+  readingsButton.Width=(compactTools?36:77)*dpi/96;
+  zoomInButton.Width=zoomOutButton.Width=resetButton.Width=sizeButton.Width=deleteButton.Width=width;
+  legendHome.Visible=home;
   readingsButton.Visible=zoomInButton.Visible=zoomOutButton.Visible=resetButton.Visible=hasCurves;
   readingsButton.AccessibleDescription=Spec.ShowReadings?"已开启":"已关闭";
   sizeButton.AccessibleName=maximized?"还原视图":"放大视图";
@@ -48,7 +56,7 @@ partial class ViewCard {
   float scale=SignalLabForm.DpiOf(b)/96f;
   int y=b.Height/2,x=b.Width-(int)Math.Round(34*scale);
   var color=on?Color.FromArgb(16,107,192):Color.FromArgb(152,169,188);
-  TextRenderer.DrawText(g,"读数",Font,new Rectangle(0,0,x,b.Height),on?color:b.ForeColor,
+  if(!compactTools)TextRenderer.DrawText(g,"读数",Font,new Rectangle(0,0,x,b.Height),on?color:b.ForeColor,
    TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine);
   var saved=g.Save();g.TranslateTransform(x,y);g.ScaleTransform(scale,scale);x=y=0;
   using(var brush=new SolidBrush(color)){

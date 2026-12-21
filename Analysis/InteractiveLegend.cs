@@ -5,6 +5,7 @@ using System.Windows.Forms;
 
 partial class Scope {
  public Action LegendChanged;
+ public Action<string> RemoveSignal;
  public void RestoreLegend(){
   Chart.Legend.RestorePosition();RefreshLayer();
   if(LegendChanged!=null)LegendChanged();
@@ -63,7 +64,15 @@ partial class Scope {
   if(e.Button==MouseButtons.Right){
    if(key!=null){
     if(Clock.StopForNote!=null)Clock.StopForNote();
-    if(StrokeEditor.EditCurve(FindForm(),Chart,key,Chart.Dots))RefreshLayer();
+    Action edit=()=>{if(StrokeEditor.EditCurve(FindForm(),Chart,key,Chart.Dots))RefreshLayer();};
+    if(RemoveSignal==null)edit();
+    else{
+     if(noteMenu!=null)noteMenu.Dispose();
+     noteMenu=new ContextMenuStrip{Font=Font};
+     noteMenu.Items.Add("名称与样式…",null,(o,args)=>edit());
+     noteMenu.Items.Add("从此视图移除信号",null,(o,args)=>RemoveSignal(key));
+     noteMenu.Show(this,e.Location);
+    }
    }else if(FormatAxis!=null)FormatAxis();
    return true;
   }

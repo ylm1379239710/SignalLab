@@ -24,7 +24,7 @@ sealed class SavedWorkspace {
  public int Phase,Index,Filter,Speed,Enlarged=-1;
  public int WindowWidth,WindowHeight;
  public bool Maximized,Locked,Focus;
- public double Left,Right,Scroll;
+ public double Left,Right,Scroll,ScrollX;
  public string Search,Probe,Signal;
  public string[] Marks;
  public int[] Pinned;
@@ -116,7 +116,7 @@ partial class MainForm {
   var bounds=WindowState==FormWindowState.Normal?Bounds:RestoreBounds;
   var s=new SavedWorkspace{File=portable?Path.GetFileName(path):path,Project=portable?null:project,Plan=plan,Enlarged=plan.Charts.IndexOf(enlarged),
    WindowWidth=bounds.Width,WindowHeight=bounds.Height,Maximized=WindowState==FormWindowState.Maximized,
-   Scroll=(double)boardScroll.Value/PageHeight,Limits=plan.Charts.Select(p=>
+   ScrollX=(double)boardAcross.Value/PageWidth,Scroll=(double)boardScroll.Value/PageHeight,Limits=plan.Charts.Select(p=>
     cards.ContainsKey(p)&&cards[p].Plot!=null?cards[p].Plot.SaveLimits():null).ToArray()};
   if(data!=null){
    plan.Cursors=PinSnapshot();plan.Calendar=data.Mapping;
@@ -183,6 +183,7 @@ partial class MainForm {
    if(cards.TryGetValue(plan.Charts[i],out card)&&card.Plot!=null)card.Plot.LoadLimits(s.Limits[i]);
   }
   if(s.Enlarged>=0&&cards.ContainsKey(plan.Charts[s.Enlarged]))ToggleView(plan.Charts[s.Enlarged]);
+  if(boardAcross.Visible)boardAcross.Value=Math.Max(0,Math.Min(boardAcross.Maximum-boardAcross.LargeChange+1,(int)Math.Round(s.ScrollX*PageWidth)));
   if(boardScroll.Visible)boardScroll.Value=Math.Max(0,Math.Min(boardScroll.Maximum-boardScroll.LargeChange+1,(int)Math.Round(s.Scroll*PageHeight)));
  }
 }
