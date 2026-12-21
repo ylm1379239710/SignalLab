@@ -1,0 +1,56 @@
+name: Publish SignalLab v1.1.2
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-v1.1.2.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  windows-x64:
+    if: github.repository == 'ylm1379239710/SignalLab' && github.event.before == '9ed6e263877fac453e8116b27b0e8cbb3881ea72'
+    runs-on: windows-2022
+    timeout-minutes: 10
+    env:
+      SOURCE_COMMIT: '9ed6e263877fac453e8116b27b0e8cbb3881ea72'
+    steps:
+      - name: Build the reviewed v1.1.2 source and verify the portable ZIP
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git init -q
+          git fetch --depth=1 https://github.com/ylm1379239710/SignalLab.git $env:SOURCE_COMMIT
+          if ($LASTEXITCODE) { throw 'Could not fetch the release commit' }
+          git checkout --detach FETCH_HEAD
+          if ($LASTEXITCODE -or (git rev-parse HEAD) -ne $env:SOURCE_COMMIT) { throw 'Wrong release commit' }
+          ./Analysis/build.ps1
+          python ./Analysis/package-signallab.py
+          if ($LASTEXITCODE) { throw 'Packaging failed' }
+          $app = Get-Item -LiteralPath ./SignalLab/SignalLab.exe
+          if ($app.VersionInfo.ProductName -ne 'SignalLab' -or $app.VersionInfo.ProductVersion -ne '1.1.2.0') {
+            throw 'Unexpected application version'
+          }
+          Get-FileHash -Algorithm SHA256 ./SignalLab-Windows-x64.zip | Format-List
+      - name: Publish the Windows portable build
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $notes = @'
+          **从 v1.1.1 及 v1.1.0 升级**　打开「帮助 → 检查更新」，确认安装后重启。首次使用请下载下方的 `SignalLab-Windows-x64.zip`，完整解压后双击 `SignalLab.exe`。需要 Windows x64 和 .NET Framework 4.8。
+
+          ### 本次更新
+
+          - 启动时先显示加载画面。大文件在后台读取，打开 CSV、TSV 或 TXT 时可查看读取进度。加快常见数值数据的解析。
+          - 在「视图 → 自定义行列」中设置行数和列数并实时预览。可让最后一行或一列自动铺满。拖动标题栏交换位置，自由布局支持边缘吸附。
+          - 右键图例或标题栏即可从当前图移除信号，保留其他图、原始数据和计算结果。移除最后一条曲线后保留空白视图。
+          - EMF 导出增加抗锯齿和高清预览，保留标准 EMF 矢量指令。已有图片请从工程重新导出。
+
+          **升级提示**　建议先保存工程。自动更新只替换主程序，如需最新版使用说明和示例，请下载完整便携包。
+
+          [使用说明](https://github.com/ylm1379239710/SignalLab/blob/v1.1.2/README.md)
+          '@
+          gh release create v1.1.2 ./SignalLab-Windows-x64.zip --repo ylm1379239710/SignalLab --target $env:SOURCE_COMMIT --title "SignalLab v1.1.2 · Windows x64" --notes $notes
+          if ($LASTEXITCODE) { throw 'Release creation failed' }
