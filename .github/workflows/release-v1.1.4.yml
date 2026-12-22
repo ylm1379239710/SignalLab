@@ -1,4 +1,4 @@
-name: Publish SignalLab v1.1.4
+name: Refresh SignalLab v1.1.4
 
 on:
   push:
@@ -10,11 +10,11 @@ permissions:
 
 jobs:
   windows-x64:
-    if: github.repository == 'ylm1379239710/SignalLab' && github.event.before == '9ddffab04a8ffe04ddce40a8d47671f7655b8d2b'
+    if: github.repository == 'ylm1379239710/SignalLab' && github.event.before == '1461d72d2504546d67bc664fd900903e3902c53b'
     runs-on: windows-2022
     timeout-minutes: 10
     env:
-      SOURCE_COMMIT: '9ddffab04a8ffe04ddce40a8d47671f7655b8d2b'
+      SOURCE_COMMIT: '1461d72d2504546d67bc664fd900903e3902c53b'
     steps:
       - name: Build the reviewed v1.1.4 source and verify the portable ZIP
         shell: pwsh
@@ -33,26 +33,57 @@ jobs:
             throw 'Unexpected application version'
           }
           Get-FileHash -Algorithm SHA256 ./SignalLab-Windows-x64.zip | Format-List
-      - name: Publish the Windows portable build
+      - name: Replace only the Windows ZIP and notes on the existing v1.1.4 release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          $ErrorActionPreference = 'Stop'
+          $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json' }
+          $api = 'https://api.github.com/repos/ylm1379239710/SignalLab/releases'
+          $release = Invoke-RestMethod "$api/tags/v1.1.4" -Headers $headers
+          $name = 'SignalLab-Windows-x64.zip'
+          $old = $release.assets | Where-Object name -eq $name
+          if ($release.id -ne 492314384 -or $release.immutable -or $old.id -ne 919806967 -or
+              $old.digest -ne 'sha256:82bc60e0f39917198483a2bc48faad5bd4c6366d982fe91d52d3eb05d2db6ae3') {
+            throw 'The release has changed. No files replaced.'
+          }
           $notes = @'
-          **自动识别采样周期**　导入文件、粘贴 Excel 数据或批量套用模板时，SignalLab 会为每份数据估计采样周期。状态栏和滤波设置会显示识别出的频率，工程和工作区会保存识别结果。
+          **双时间轴与时间重置处理**
 
-          下表展示了 50 Hz 数据中两种相似情况的处理结果。每个采样周期为 0.02 秒。
+          已更新 v1.1.4 的 Windows 便携包，版本号保持不变。**已安装 v1.1.4 的用户请手动下载**，同版本不会触发自动更新。保存工程、退出程序后，完整解压下方的 `SignalLab-Windows-x64.zip`，运行 `SignalLab.exe`。需要 Windows x64 和 .NET Framework 4.8。
 
-          | 原始时间（秒） | 导入结果（秒） | 处理方式 |
-          |---|---|---|
-          | `0.04, 0.32, 0.08` | `0.04, 0.06, 0.08` | 前后两行相隔两个周期，修正中间的孤立异常 |
-          | `0.04, 0.08` | `0.04, 0.08` | 中间没有记录，保留间隙 |
+          - **单时间轴** 支持数值时间、单列日期时间和年月日时分秒分列。自动识别采样周期，展开重复时刻，修正可推断的孤立异常，保留原始行序。
+          - **双时间轴** 高频列决定段内采样间隔。计时器从 200 秒回到 10 秒，辅助时钟从 12:24:00 变为 12:27:00 时，程序估算两条记录相隔 180 秒。估计精度受辅助时钟更新频率影响。
+          - **重置处理** 在「打开数据 ▾ → 指定分隔符和时间列 → 高级时间设置」中选择自动拼接、独立分段或手动指定间隔。没有可靠辅助时钟时，自动拼接会提示间隔未知，能识别周期时按一个周期显示接缝。
+          - **时间缺口** 默认在间隔达到 10 个采样周期时断开曲线，导出图表保留缺口。求导和积分跳过缺口，独立分段时各段单独计算。
 
-          程序保留信号值和原始行序。若无法可靠判断倒退原因，会提示原始行号。估算的时间可能影响求导、积分和分段，精确分析请优先使用设备记录的高精度时间戳。
+          旧工程保留已保存的计算结果。要按新规则重算，请重新导入源文件并套用模板。v1.1.0 至 v1.1.3 可从「帮助 → 检查更新」升级主程序。完整使用说明随便携包提供。
 
-          使用 v1.1.0 至 v1.1.3 的用户可先保存工程，再从 **帮助 → 检查更新** 升级。自动更新只替换主程序。需要新版使用说明时，请下载完整便携包。首次使用请下载下方的 `SignalLab-Windows-x64.zip`，完整解压后双击 `SignalLab.exe`。需要 Windows x64 和 .NET Framework 4.8。
-
-          [使用说明](https://github.com/ylm1379239710/SignalLab/blob/v1.1.4/README.md)
+          [本次构建对应的源码和说明](https://github.com/ylm1379239710/SignalLab/tree/1461d72d2504546d67bc664fd900903e3902c53b) · 原 v1.1.4 标签保持不变。
           '@
-          gh release create v1.1.4 ./SignalLab-Windows-x64.zip --repo ylm1379239710/SignalLab --target $env:SOURCE_COMMIT --title "SignalLab v1.1.4 · Windows x64" --notes $notes
-          if ($LASTEXITCODE) { throw 'Release creation failed' }
+          function Update-ReleaseItem($url, $fields) {
+            $body = [Text.Encoding]::UTF8.GetBytes(($fields | ConvertTo-Json -Compress))
+            Invoke-RestMethod -Method Patch -Uri $url -Headers $headers -ContentType 'application/json; charset=utf-8' -Body $body | Out-Null
+          }
+          $pending = "SignalLab-upload-$env:GITHUB_RUN_ID.zip"
+          $digest = 'sha256:' + (Get-FileHash $name -Algorithm SHA256).Hash.ToLowerInvariant()
+          $upload = "https://uploads.github.com/repos/ylm1379239710/SignalLab/releases/$($release.id)/assets?name=$pending"
+          $new = Invoke-RestMethod -Method Post -Uri $upload -Headers $headers -InFile $name -ContentType 'application/zip'
+          $renamed = $false
+          try {
+            if ($new.state -ne 'uploaded' -or $new.digest -ne $digest) { throw 'ZIP verification failed' }
+            Update-ReleaseItem "$api/assets/$($old.id)" @{name="SignalLab-previous-$env:GITHUB_RUN_ID.zip"}
+            $renamed = $true
+            Update-ReleaseItem "$api/assets/$($new.id)" @{name=$name}
+            Update-ReleaseItem "$api/$($release.id)" @{body=$notes}
+          } catch {
+            if ($renamed) {
+              Update-ReleaseItem "$api/assets/$($new.id)" @{name=$pending}
+              Update-ReleaseItem "$api/assets/$($old.id)" @{name=$name}
+            }
+            Invoke-RestMethod -Method Delete -Uri "$api/assets/$($new.id)" -Headers $headers
+            throw
+          }
+          Invoke-RestMethod -Method Delete -Uri "$api/assets/$($old.id)" -Headers $headers
+          Write-Output "Replaced $name $digest"
