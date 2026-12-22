@@ -115,6 +115,11 @@ partial class Data {
   }
   return h;
  }
+ static bool MatchesClock(double[] seconds,List<double> relative){
+  for(int i=0;i<seconds.Length;i++)
+   if(!Ok(seconds[i])||i>0&&seconds[i]<=seconds[i-1]||Math.Abs(seconds[i]-relative[i])>0.5e-9)return false;
+  return true;
+ }
  public static Data Load(string path,string time=null,double scale=1,bool byRow=false,CalendarMapping calendar=null,TableOptions options=null){
   return Load(new TableSource(path),time,scale,byRow,calendar,options);
  }
@@ -129,7 +134,7 @@ partial class Data {
     if(scale==1)scale=guess.Scale;
    }
    if(!Ok(scale)||scale<=0)throw new Exception("无效时间比例");
-   d.InputScale=scale;d.Mapping=calendar;
+   d.InputScale=scale;d.InputCalendar=calendar;
    var reader=calendar==null?null:new CalendarReader(calendar,h);
    var skip=reader!=null&&!calendar.KeepComponents?new HashSet<string>(calendar.Fields()):new HashSet<string>();
    int timeIndex=reader==null&&!byRow?Array.IndexOf(h,time):-1;
@@ -146,8 +151,8 @@ partial class Data {
      if(!fast&&(!double.TryParse(row[j],NumberStyles.Float,CultureInfo.InvariantCulture,out x)||!Ok(x)))x=double.NaN;
      if(j==timeIndex){
       double moment=x*scale;
-      if(!Ok(moment)||moment<=previous){
-       string cause=!Ok(moment)?"为空或不是有效数值":moment==previous?"与上一条时间重复":"早于上一条时间";
+      if(!Ok(moment)||moment<previous){
+       string cause=!Ok(moment)?"为空或不是有效数值":"早于上一条时间";
        throw new Exception("时间列「"+time+"」第 "+n+" 行"+cause+"。");
       }
       previous=moment;
@@ -164,18 +169,31 @@ partial class Data {
    if(reader!=null){
     d.Origin=reader.Origin;d.Utc=reader.Utc;
     d.Time="相对时间(s)";
-    if(calendar.Stamp=="采集时刻"&&d.Y.ContainsKey(d.Time)&&d.Y[d.Time].SequenceEqual(relative))d.Y.Remove(d.Time);
-    while(d.Y.ContainsKey(d.Time))d.Time+="_";
-    d.Y.Add(d.Time,relative.ToArray());
-   }else if(byRow){
-    d.Time="样本序号";while(d.Y.ContainsKey(d.Time))d.Time+="_";
-    d.Y.Add(d.Time,Enumerable.Range(0,cols[0].Count).Select(i=>(double)i).ToArray());
+    // A displayed timestamp rounds to nanoseconds. Keep the full numeric precision of our CSV export.
+    double[] exported;
+    bool reuse=(calendar.Stamp=="采集时刻"||calendar.Clock=="采集时刻")&&d.Y.TryGetValue(d.Time,out exported)&&
+       exported[0]==0&&MatchesClock(exported,relative);
+    if(!reuse){
+     while(d.Y.ContainsKey(d.Time))d.Time+="_";
+     d.Y.Add(d.Time,relative.ToArray());
+    }
    }
-   d.T=d.Get(d.Time);
+   if(!byRow){
+    d.T=d.Get(d.Time);
+    if(scale!=1&&reader==null)for(int i=0;i<d.T.Length;i++)d.T[i]*=scale;
+    d.ResolveTies();
+    if(d.ByRow){
+     if(reader!=null)d.Y.Remove(d.Time);
+     else d.Y[d.Time]=cols[timeIndex].ToArray();
+    }
+   }
+   if(d.ByRow){
+    int length=reader==null?cols[0].Count:relative.Count;
+    d.Time="样本序号";while(d.Y.ContainsKey(d.Time))d.Time+="_";
+    d.T=Enumerable.Range(0,length).Select(i=>(double)i).ToArray();
+    d.Y.Add(d.Time,d.T);
+   }
    if(d.Y.Count<2)throw new Exception("缺少信号列，请检查文件或改用样本序号。");
-   if(scale!=1&&reader==null)for(int i=0;i<d.T.Length;i++)d.T[i]*=scale;
-   if(reader!=null)for(int i=1;i<d.T.Length;i++)if(d.T[i]<=d.T[i-1])
-    throw new Exception("时间列转换为秒后第 "+(i+1)+" 个样本与前一记录无法区分。");
    d.Phases.Add(new Span{Name="全程",End=d.T.Length-1});
    return d;
   }

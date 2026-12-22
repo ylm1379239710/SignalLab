@@ -62,9 +62,9 @@ partial class MainForm {
  void ShowHints(){
   if(data==null)return;
   status.Text=clock.Placing?"在图中单击可连续添加游标，拖动调整位置。按 Esc 结束放置，保留已添加的游标。":
-   Path.GetFileName(project==null?path:project.File)+"   ·   "+data.T.Length.ToString("N0")+" 行   ·   "+(data.Y.Count-1)+" 个信号"+
+   (data.TimeNote==""?"":data.TimeNote+"   ·   ")+Path.GetFileName(project==null?path:project.File)+"   ·   "+data.T.Length.ToString("N0")+" 行   ·   "+(data.Y.Count-1)+" 个信号"+
     (data.ByRow||data.T.Length<2?"":"   ·   平均 "+((data.T.Length-1)/(data.T.Last()-data.T[0])).ToString("G5")+" Hz")+
-    (focusMode?"       F11 或 Esc 退出专注模式":data.Mapping!=null?"       单击播放栏时间切换横轴显示":"       Shift + 单击放游标     双击 Y 轴改样式");
+    (data.TimeNote!=""?"":focusMode?"       F11 或 Esc 退出专注模式":data.Mapping!=null?"       单击播放栏时间切换横轴显示":"       Shift + 单击放游标     双击 Y 轴改样式");
  }
  void TogglePins(){
   Need();StopPlay();clock.Placing=!clock.Placing;clock.NotifyPins();ShowHints();
@@ -123,8 +123,8 @@ partial class MainForm {
    pinList.Items.Clear();return;
   }
   var y=data.Get(signal);
-  bool relative=!plan.ByRow&&Math.Abs(data.T[0])>1000000;
-  string axis=plan.ByRow?"序号":relative?"距起点 (秒)":"时间 (秒)";
+  bool relative=!data.ByRow&&Math.Abs(data.T[0])>1000000;
+  string axis=data.ByRow?"序号":relative?"距起点 (秒)":"时间 (秒)";
   if(pinList.Columns[1].Text!=axis)pinList.Columns[1].Text=axis;
   double offset=relative?data.T[0]:0;
   pinList.BeginUpdate();
@@ -147,7 +147,7 @@ partial class MainForm {
   if(clock.Pins.Count==1)difference.Text=clock.Placing?"继续单击图表，添加第二条游标":"Shift + 单击图表，添加第二条游标";
   else if(origin==active)difference.Text=origin.Name+" 为基准，点选另一条游标看差值";
   else difference.Text=active.Name+" − "+origin.Name+"     时间差   "+ShortNumber(clock.Delta(data.T))+
-    (plan.ByRow?" 点":" 秒")+"\r\n             数值差   "+ShortNumber(clock.Delta(y));
+    (data.ByRow?" 点":" 秒")+"\r\n             数值差   "+ShortNumber(clock.Delta(y));
  }
  void ExportPins(){
   if(clock.Pins.Count==0)throw new Exception("先在图中放置游标。");
@@ -155,7 +155,7 @@ partial class MainForm {
  }
  IEnumerable<string> PinRows(){
   string[] keys=Signals();
-  var labels=new List<string>{"游标","基准游标",plan.ByRow?"样本序号":"时间(秒)",plan.ByRow?"点数差":"时间差(秒)"};
+  var labels=new List<string>{"游标","基准游标",data.ByRow?"样本序号":"时间(秒)",data.ByRow?"点数差":"时间差(秒)"};
   if(data.Mapping!=null)labels.Add("采集时刻");
   foreach(var key in keys){labels.Add(key);labels.Add("差值("+key+")");}
   yield return string.Join(",",labels.Select(s=>"\""+s.Replace("\"","\"\"")+"\""));

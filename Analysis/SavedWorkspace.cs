@@ -12,9 +12,9 @@ using System.Windows.Forms;
 sealed class SavedWorkspace {
  public const int CurrentVersion=1;
  public int Version=CurrentVersion;
- public string File,Origin,Time;
+ public string File,Origin,Time,FallbackTime;
  public ProjectLink Project; // Only the local recovery snapshot may point to a file.
- public int Rows;
+ public int Rows,EstimatedTimes;
  public bool Utc,ByRow;
  public double Scale;
  public Template Plan;
@@ -89,7 +89,8 @@ partial class Scope {
 partial class Data {
  internal string[] SignalOrder(){return originalOrder.ToArray();}
  internal static Data FromWorkspace(SavedWorkspace s,Func<string,int,double[]> read){
-  var d=new Data{Time=s.Time,ByRow=s.ByRow,Table=s.Plan.Table,Mapping=s.Plan.Calendar,InputScale=s.Scale,Phases=s.Phases,
+  var d=new Data{Time=s.Time,ByRow=s.ByRow,Table=s.Plan.Table,InputCalendar=s.Plan.Calendar,InputScale=s.Scale,Phases=s.Phases,
+   EstimatedTimes=s.EstimatedTimes,FallbackTime=s.FallbackTime,
    Utc=s.Utc,Origin=decimal.Parse(s.Origin,CultureInfo.InvariantCulture),originalOrder=s.Order.ToList()};
   foreach(var col in s.Columns){
    var values=read(col.Id,s.Rows);
@@ -119,9 +120,9 @@ partial class MainForm {
    ScrollX=(double)boardAcross.Value/PageWidth,Scroll=(double)boardScroll.Value/PageHeight,Limits=plan.Charts.Select(p=>
     cards.ContainsKey(p)&&cards[p].Plot!=null?cards[p].Plot.SaveLimits():null).ToArray()};
   if(data!=null){
-   plan.Cursors=PinSnapshot();plan.Calendar=data.Mapping;
+   plan.Cursors=PinSnapshot();plan.Calendar=data.InputCalendar;
    s.Pinned=clock.Pins.Select(p=>p.Index).ToArray();
-   s.Time=data.Time;s.ByRow=data.ByRow;s.Scale=data.InputScale;s.Rows=data.T.Length;s.Phases=data.Phases;
+   s.Time=data.Time;s.ByRow=data.ByRow;s.EstimatedTimes=data.EstimatedTimes;s.FallbackTime=data.FallbackTime;s.Scale=data.InputScale;s.Rows=data.T.Length;s.Phases=data.Phases;
    s.Order=data.SignalOrder();s.Origin=data.Origin.ToString(CultureInfo.InvariantCulture);s.Utc=data.Utc;
    foreach(var c in data.Y.Concat(data.Removed)){
     string id=storage==null?standaloneIds.GetValue(c.Value,_=>Guid.NewGuid().ToString("N")):storage.ColumnId(c.Value);

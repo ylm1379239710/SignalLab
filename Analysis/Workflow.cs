@@ -137,7 +137,7 @@ partial class MainForm {
   if(!LeaveProject())return;
   Remember();project=null;path=file;data=next;plan=copy;enlarged=null;
   RefreshLists();RestorePins(copy.Cursors);
-  status.Text="已沿用当前分析   ·   "+Path.GetFileName(file)+"   ·   恢复游标 "+clock.Pins.Count+" / "+count+
+  status.Text=(data.TimeNote==""?"":data.TimeNote+"   ·   ")+"已沿用当前分析   ·   "+Path.GetFileName(file)+"   ·   恢复游标 "+clock.Pins.Count+" / "+count+
    (count==clock.Pins.Count?"":"（仅匹配相同采样时间）")+"      Alt + ← 返回上一份分析";
  }
 }

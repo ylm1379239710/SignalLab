@@ -74,7 +74,7 @@ partial class MainForm {
   InstallWorkspace(state,restored);
   project.Revision=ProjectFile.Revision(CollectWorkspace(null,true));
   RememberProject();UpdateTitle();
-  status.Text="已打开工程    ·    "+Path.GetFileName(file)+"    ·    "+data.T.Length.ToString("N0")+" 行    ·    "+plan.Charts.Count+" 张图";
+  status.Text=(data.TimeNote==""?"":data.TimeNote+"   ·   ")+"已打开工程    ·    "+Path.GetFileName(file)+"    ·    "+data.T.Length.ToString("N0")+" 行    ·    "+plan.Charts.Count+" 张图";
  }
  static bool SamePath(string a,string b){
   return string.Equals(Path.GetFullPath(a),Path.GetFullPath(b),StringComparison.OrdinalIgnoreCase);
@@ -123,16 +123,17 @@ partial class MainForm {
 // Keep the loaded timeline and raw numeric columns when reapplying a template to a portable project.
 partial class Data {
  internal Data ApplyToSnapshot(Template t){
-  if(t.ByRow!=ByRow||t.Calendar==null&&Mapping==null&&
-     ((!string.IsNullOrEmpty(t.Time)&&t.Time!=Time)||t.Scale!=InputScale)||
-     (t.Calendar==null)!=(Mapping==null)||Mapping!=null&&!Mapping.Fields().SequenceEqual(t.Calendar.Fields()))
+  if(t.ByRow!=InputByRow||t.Calendar==null&&InputCalendar==null&&
+     ((!string.IsNullOrEmpty(t.Time)&&t.Time!=InputTime)||t.Scale!=InputScale)||
+     (t.Calendar==null)!=(InputCalendar==null)||InputCalendar!=null&&!InputCalendar.Fields().SequenceEqual(t.Calendar.Fields()))
    throw new InvalidDataException("模板与工程的时间轴不同。若要重新指定时间列，请重新导入源文件。");
-  var copy=new Data{Time=Time,T=T,ByRow=ByRow,Origin=Origin,Utc=Utc,InputScale=InputScale,Mapping=Mapping,Table=Table};
-  if(Mapping!=null){
+  var copy=new Data{Time=Time,T=T,ByRow=ByRow,Origin=Origin,Utc=Utc,InputScale=InputScale,InputCalendar=InputCalendar,Table=Table,
+   EstimatedTimes=EstimatedTimes,FallbackTime=FallbackTime};
+  if(InputCalendar!=null){
    var json=SavedWorkspace.Serializer();
-   copy.Mapping=json.Deserialize<CalendarMapping>(json.Serialize(Mapping));copy.Mapping.ShowClock=t.Calendar.ShowClock;
+   copy.InputCalendar=json.Deserialize<CalendarMapping>(json.Serialize(InputCalendar));copy.InputCalendar.ShowClock=t.Calendar.ShowClock;
   }
-  t.Table=Table;t.Calendar=copy.Mapping;t.Time=Time;t.Scale=InputScale;
+  t.Table=Table;t.Calendar=copy.InputCalendar;t.Time=InputTime;t.Scale=InputScale;
   foreach(string key in originalOrder.Union(Y.Keys).Union(Removed.Keys))
    if(!Inputs.ContainsKey(key)&&(Y.ContainsKey(key)||Removed.ContainsKey(key)))copy.Y.Add(key,Original(key));
   copy.Phases.Add(Phases[0]);

@@ -353,14 +353,15 @@ partial class MainForm {
   Arrange();SelectView(ActiveChart,true);
  }
  void Preview(){
-  if(data!=null&&phase.SelectedIndex>=0&&(clock.Span!=Selected()||clock.Data!=data)){
-   StopPlay();clock.Set(data,Selected());ReadPoint();
-  }
   view.SuspendLayout();
   try{
    var shown=plan.Charts.Where(p=>!p.Parked).ToArray();
    foreach(var old in cards.Keys.Except(shown).ToArray()){
     cards[old].Dispose();cards.Remove(old);
+   }
+   // Changing the clock can repaint synchronously. Detach the previous dataset's charts first.
+   if(data!=null&&phase.SelectedIndex>=0&&(clock.Span!=Selected()||clock.Data!=data)){
+    StopPlay();clock.Set(data,Selected());ReadPoint();
    }
    if(enlarged!=null&&!cards.ContainsKey(enlarged))enlarged=null;
    startPanel.Visible=data==null&&shown.Length==0;

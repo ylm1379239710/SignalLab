@@ -52,7 +52,7 @@ partial class MainForm:SignalLabForm {
  }
  void Demo(){
   string sample=Path.Combine(Root,"demo.csv");
-  if(!OpenData(sample,Data.Load(sample),1,false))return;
+  if(!OpenData(sample,Data.Load(sample)))return;
   Apply(Plot.Read(Path.Combine(Root,"demo.json")));
   SelectView(plan.Charts[0],true);
   ShowHints();
@@ -72,18 +72,19 @@ partial class MainForm:SignalLabForm {
    if(e is InvalidDataException||e.Message.StartsWith("时间列")||e.Message.StartsWith("缺少信号列")||e.Message.StartsWith("找不到数值列")){Import(file,e.Message);return;}
    throw;
   }
-  OpenData(file,d,d.InputScale,false);
+  OpenData(file,d);
  }
- bool OpenData(string file,Data d,double scale,bool byRow){
+ bool OpenData(string file,Data d){
   if(!LeaveProject())return false;
   Remember();project=null;
   bool prepared=data==null&&plan.Charts.Count>0;
   if(!prepared&&data!=null)plan=new Template();
-  path=file;data=d;plan.Table=d.Table;plan.Calendar=d.Mapping;plan.Time=d.Time;plan.Scale=scale;plan.ByRow=byRow;
+  path=file;data=d;plan.Table=d.Table;plan.Calendar=d.InputCalendar;plan.Time=d.InputTime;plan.Scale=d.InputScale;plan.ByRow=d.InputByRow;
   enlarged=null;hideFormula();
   name.Clear();expr.Clear();RefreshLists();
   if(!prepared&&columns.Items.Count>0)AddView(Signals().Take(2).ToArray(),null);
-  if(string.Equals(Path.GetExtension(file),".txt",StringComparison.OrdinalIgnoreCase))
+  if(d.TimeNote!="")ShowHints();
+  else if(string.Equals(Path.GetExtension(file),".txt",StringComparison.OrdinalIgnoreCase))
    status.Text=Path.GetFileName(file)+"  ·  "+d.TableDescription+"  ·  "+d.T.Length.ToString("N0")+" 行  ·  "+(d.Y.Count-1)+" 个信号";
   return true;
  }
@@ -150,7 +151,7 @@ partial class MainForm:SignalLabForm {
    var stage=plan.Steps.LastOrDefault(s=>s.ActiveStage&&s.Kind=="条件分段"&&data.Y.ContainsKey(s.Name));
    if(stage!=null)preferred=new[]{stage.Name};
   }
-  using(var dialog=new Processing(data,preferred,ViewRange(),plan.ByRow,start)){
+  using(var dialog=new Processing(data,preferred,ViewRange(),data.ByRow,start)){
    if(dialog.ShowDialog(this)==DialogResult.OK)Commit(dialog.Result,dialog.Destination,dialog.CompareSignal);
   }
  }
@@ -222,7 +223,7 @@ partial class MainForm:SignalLabForm {
     var d=input==files[0]&&sample!=null?sample:LoadingWindow.Run(this,"正在读取数据  "+(n+1)+" / "+files.Length,input,()=>Plot.Run(input,t));
     string f=Path.Combine(root,(++n)+"_"+Plot.Safe(Path.GetFileNameWithoutExtension(input)));
     total+=Plot.Export(f,d,t.Charts,d.Phases,t.Cursors,t.Output);d.Save(Path.Combine(f,"数据.csv"),d.Phases[0]);
-    log.Add("完成 "+input);
+    log.Add("完成 "+input+(d.TimeNote==""?"":"  ·  "+d.TimeNote));
    }catch(Exception e){errors++;log.Add("失败 "+input+"  "+e.Message);}
   }
   File.WriteAllLines(Path.Combine(root,"批处理记录.txt"),log,Encoding.UTF8);

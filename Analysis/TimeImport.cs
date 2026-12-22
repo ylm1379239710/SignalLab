@@ -26,7 +26,7 @@ partial class MainForm {
   StopPlay();
   using(var dialog=new TimeImport(source,warning,current)){
    if(dialog.ShowDialog(this)==DialogResult.OK){
-    var d=dialog.Result;if(!OpenData(source.Name,d,d.InputScale,d.ByRow))return;
+    var d=dialog.Result;if(!OpenData(source.Name,d))return;
     if(previous!=null)status.Text+="     Alt + ← 返回上一份分析";
    }
   }
@@ -179,8 +179,8 @@ sealed partial class TimeImport:SignalLabForm {
  }
  void SelectTime(Data current){
   var guess=ClockGuess.Detect(fields,rows[0]);
-  var c=current==null?guess.Calendar:current.Mapping;
-  type.SelectedIndex=fields.Length==1||current!=null&&current.ByRow?8:c==null?0:c.Stamp!=null?2:c.Year!=null?(c.Clock==null?1:5):
+  var c=current==null?guess.Calendar:current.InputCalendar;
+  type.SelectedIndex=fields.Length==1||current!=null&&current.InputByRow?8:c==null?0:c.Stamp!=null?2:c.Year!=null?(c.Clock==null?1:5):
     c.Date!=null?(c.Clock==null?4:3):c.Clock==null?6:7;
   c=c??new CalendarMapping();
   Action<ComboBox,string,int> select=(b,name,fallback)=>{
@@ -188,7 +188,7 @@ sealed partial class TimeImport:SignalLabForm {
    b.Items.AddRange(fields);
    b.SelectedIndex=name!=null&&b.Items.Contains(name)?b.Items.IndexOf(name):Math.Min(fallback,b.Items.Count-1);
   };
-  select(number,current==null?guess.Number:current.Time,0);
+  select(number,current==null?guess.Number:current.InputTime,0);
   select(stamp,c.Stamp,0);select(date,c.Date,0);select(clock,c.Clock,1);
   select(year,c.Year,0);select(month,c.Month,1);select(day,c.Day,2);
   int h=type.SelectedIndex==6?0:type.SelectedIndex==4?1:3;
@@ -230,7 +230,7 @@ sealed partial class TimeImport:SignalLabForm {
   precision.Visible=keep.Visible=actual.Visible=mode!=0&&mode!=8;subUnit.Enabled=fraction.SelectedIndex>0;
   orderRow.Visible=mode==2||mode==3||mode==4;
   hint.Text=mode==8?"首行编号为 0。导数、积分与播放将按样本序号计算。":
-   mode==0?"自动换算为秒。时间必须严格递增。":
+   mode==0?"自动换算为秒。重复时刻会自动展开，保留每一行。":
    mode==6||mode==7?"无日期时，18 点后跳到次日 6 点前视为跨午夜。":
    "日期如 2026-12-19，时刻如 14:30:01.125。已在秒里包含小数时，无需再选毫秒列。";
   inputs.ResumeLayout(true);
@@ -241,7 +241,7 @@ sealed partial class TimeImport:SignalLabForm {
   try{
    var m=Mapping();var reader=m==null?null:new CalendarReader(m,fields);
    int[] selected=m==null?new[]{number.SelectedIndex}:m.Fields().Select(key=>Array.IndexOf(fields,key)).ToArray();
-   double prev=0,origin=0;
+   double prev=0,origin=0;bool repeats=false;
    for(int i=0;i<rows.Count;i++){
     var r=rows[i];double value=i;
     if(m!=null)value=reader.Read(r,lineNumbers[i]);
@@ -249,7 +249,9 @@ sealed partial class TimeImport:SignalLabForm {
      if(!double.TryParse(r[number.SelectedIndex],System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out value)||
         !Data.Ok(value*=scales[unit.SelectedIndex]))throw new Exception("第 "+lineNumbers[i]+" 行不是有效的数值时间。");
     }
-    if(i==0)origin=value;else if(value<=prev)throw new Exception("第 "+lineNumbers[i]+" 行时间重复或倒退。请检查格式和单位。");
+    if(i==0)origin=value;
+    else if(value<prev)throw new Exception("第 "+lineNumbers[i]+" 行时间倒退。请检查格式和单位。");
+    else if(value==prev)repeats=true;
     string raw=mode==8?"—":string.Join(" ",selected.Select(j=>r[j]));
     string parsed=m==null?Data.Num(value):CalendarReader.Display(reader.Origin+(decimal)value,m.HasDate,reader.Utc);
     preview.Rows.Add(raw,parsed,(value-origin).ToString("G12"));prev=value;
@@ -257,6 +259,7 @@ sealed partial class TimeImport:SignalLabForm {
    message.ForeColor=SignalLabStyle.Teal;
    message.Text=m==null?"导入时将检查所有行。":(reader.Utc?"时区已统一为 UTC。":"")+"首个采样点为 0 秒，按真实时间差计算。采集时刻保留在数据表与 CSV 中。";
    if(mode==8)message.Text="将按行号排列数据，原数值列会保留。时间间隔按 1 个样本计算。";
+   else if(repeats)message.Text="预览显示原始时间。导入时自动展开重复时刻，保留全部记录。若全表时间相同，将按样本序号计算。";
    else if(source.IsPaste)message.Text="请核对 Excel 复制出的数值和时间精度。导入时会检查所有行。";
    apply.Enabled=true;
   }catch(Exception e){Problem(e.Message,true);apply.Enabled=false;}

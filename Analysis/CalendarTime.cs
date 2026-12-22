@@ -179,7 +179,7 @@ sealed class CalendarReader {
    value+=days;
   }
   if(spec.HasDate&&(value<0||value>=315537897600m))throw new FormatException("日期超出支持范围");
-  if(samples>0&&value<=previous)throw new FormatException(value==previous?"时间重复，请检查毫秒等分量":"时间倒退，请检查日期或文件顺序");
+  if(samples>0&&value<previous)throw new FormatException("时间倒退，请检查日期或文件顺序");
   if(samples==0)Origin=value;
   samples++;previous=value;return value;
  }
@@ -197,7 +197,42 @@ sealed class CalendarReader {
 }
 
 partial class Data {
- public CalendarMapping Mapping;
+ internal CalendarMapping InputCalendar;
+ public CalendarMapping Mapping{get{return ByRow?null:InputCalendar;}}
+ // An automatic sample axis must not force subsequent files in the template to ignore their clocks.
+ internal string FallbackTime;
+ internal string InputTime{get{return FallbackTime??Time;}}
+ internal bool InputByRow{get{return ByRow&&FallbackTime==null;}}
+ internal int EstimatedTimes;
+ internal string TimeNote{
+  get{
+   if(FallbackTime!=null)return "时间间隔无法分辨，已按样本序号计算";
+   return EstimatedTimes==0?"":"已保留全部记录，自动估算 "+EstimatedTimes.ToString("N0")+" 个重复时刻";
+  }
+ }
+ // Keep each distinct timestamp fixed. Only the final run needs the previous interval.
+ internal void ResolveTies(){
+  double step=0;
+  for(int i=1;i<T.Length;i++){
+   if(T[i]>T[i-1]){step=T[i]-T[i-1];continue;}
+   int first=i-1;
+   double start=T[first];
+   while(i<T.Length&&T[i]==start)i++;
+   if(i<T.Length)step=(T[i]-start)/(i-first);
+   for(int j=first+1;j<i;j++){
+    double value=start+step*(j-first);
+    if(!Ok(value)||value<=T[j-1]||i<T.Length&&value>=T[i]||
+       Mapping!=null&&Mapping.HasDate&&(value>=315537897600d||decimal.Round(Origin+(decimal)value,9)>=315537897600m)){
+     FallbackTime=Time;
+     ByRow=true;
+     EstimatedTimes=0;
+     return;
+    }
+    T[j]=value;
+    EstimatedTimes++;
+   }
+  }
+ }
  public double InputScale=1;
  internal decimal Origin;
  internal bool Utc;
