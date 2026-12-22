@@ -123,20 +123,21 @@ partial class MainForm {
 // Keep the loaded timeline and raw numeric columns when reapplying a template to a portable project.
 partial class Data {
  internal Data ApplyToSnapshot(Template t){
-  if(t.ByRow!=InputByRow||t.Calendar==null&&InputCalendar==null&&
+  var serializer=SavedWorkspace.Serializer();
+  if(t.Timing!=null&&serializer.Serialize(t.Timing)!=serializer.Serialize(Timing)||t.ByRow!=InputByRow||t.Calendar==null&&InputCalendar==null&&
      ((!string.IsNullOrEmpty(t.Time)&&t.Time!=InputTime)||t.Scale!=InputScale)||
      (t.Calendar==null)!=(InputCalendar==null)||InputCalendar!=null&&!InputCalendar.Fields().SequenceEqual(t.Calendar.Fields()))
    throw new InvalidDataException("模板与工程的时间轴不同。若要重新指定时间列，请重新导入源文件。");
-  var copy=new Data{Time=Time,T=T,ByRow=ByRow,Origin=Origin,Utc=Utc,InputScale=InputScale,InputCalendar=InputCalendar,Table=Table,
-   EstimatedTimes=EstimatedTimes,FallbackTime=FallbackTime,SamplePeriod=SamplePeriod};
+  var copy=new Data{Timing=Timing,AuxPeriod=AuxPeriod,NoCalendar=NoCalendar,Calibrated=Calibrated,Time=Time,T=T,ByRow=ByRow,Origin=Origin,Utc=Utc,InputScale=InputScale,InputCalendar=InputCalendar,Table=Table,
+   EstimatedTimes=EstimatedTimes,FirstBackstep=FirstBackstep,RestartRows=RestartRows,Breaks=Breaks,GapCount=GapCount,LargestGap=LargestGap,LargestGapAt=LargestGapAt,FallbackTime=FallbackTime,SamplePeriod=SamplePeriod};
   if(InputCalendar!=null){
    var json=SavedWorkspace.Serializer();
    copy.InputCalendar=json.Deserialize<CalendarMapping>(json.Serialize(InputCalendar));copy.InputCalendar.ShowClock=t.Calendar.ShowClock;
   }
-  t.Table=Table;t.Calendar=copy.InputCalendar;t.Time=InputTime;t.Scale=InputScale;
+  t.Timing=Timing;t.Table=Table;t.Calendar=copy.InputCalendar;t.Time=InputTime;t.Scale=InputScale;
   foreach(string key in originalOrder.Union(Y.Keys).Union(Removed.Keys))
    if(!Inputs.ContainsKey(key)&&(Y.ContainsKey(key)||Removed.ContainsKey(key)))copy.Y.Add(key,Original(key));
-  copy.Phases.Add(Phases[0]);
+  copy.Phases.AddRange(Phases.Where(p=>p.Rule==null));
   foreach(var step in t.Steps)copy.Apply(step);
   if(t.DeletedSignals!=null)copy.RemoveSignals(t.DeletedSignals);
   Plot.ValidateCharts(copy,t);return copy;

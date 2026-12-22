@@ -6,8 +6,8 @@ using System.Linq;
 // contains only rule changes, so intervening calculations are never rolled back.
 partial class Data {
  public Data PreviewChanges(List<Recipe> previous,List<Recipe> next){
-  var result=new Data{ByRow=ByRow,T=T,Time=Time};
-  result.Phases.Add(Phases[0]);
+  var result=new Data{ByRow=ByRow,T=T,Breaks=Breaks,Time=Time,Timing=Timing};
+  result.Phases.AddRange(Phases.Where(p=>p.Rule==null));
   foreach(var pair in Y.Concat(Removed))if(!Inputs.ContainsKey(pair.Key))result.Y.Add(pair.Key,pair.Value);
   var old=previous.ToDictionary(r=>r.Name);
   var spans=Phases.Skip(1).ToLookup(s=>s.Rule);

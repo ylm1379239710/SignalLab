@@ -15,8 +15,12 @@ sealed class SavedWorkspace {
  public string File,Origin,Time,FallbackTime;
  public ProjectLink Project; // Only the local recovery snapshot may point to a file.
  public int Rows,EstimatedTimes;
+ public int Calibrated;
+ public bool NoCalendar;
+ public long FirstBackstep;
+ public List<int> RestartRows=new List<int>();
  public bool Utc,ByRow;
- public double Scale,SamplePeriod;
+ public double Scale,SamplePeriod,AuxPeriod;
  public Template Plan;
  public List<Span> Phases;
  public string[] Order;
@@ -89,8 +93,8 @@ partial class Scope {
 partial class Data {
  internal string[] SignalOrder(){return originalOrder.ToArray();}
  internal static Data FromWorkspace(SavedWorkspace s,Func<string,int,double[]> read){
-  var d=new Data{Time=s.Time,ByRow=s.ByRow,Table=s.Plan.Table,InputCalendar=s.Plan.Calendar,InputScale=s.Scale,Phases=s.Phases,
-   EstimatedTimes=s.EstimatedTimes,FallbackTime=s.FallbackTime,SamplePeriod=s.SamplePeriod,
+  var d=new Data{Timing=s.Plan.Timing??new TimelineOptions(),NoCalendar=s.NoCalendar,Calibrated=s.Calibrated,AuxPeriod=s.AuxPeriod,Time=s.Time,ByRow=s.ByRow,Table=s.Plan.Table,InputCalendar=s.Plan.Calendar,InputScale=s.Scale,Phases=s.Phases,
+   EstimatedTimes=s.EstimatedTimes,FirstBackstep=s.FirstBackstep,RestartRows=s.RestartRows??new List<int>(),FallbackTime=s.FallbackTime,SamplePeriod=s.SamplePeriod,
    Utc=s.Utc,Origin=decimal.Parse(s.Origin,CultureInfo.InvariantCulture),originalOrder=s.Order.ToList()};
   foreach(var col in s.Columns){
    var values=read(col.Id,s.Rows);
@@ -102,6 +106,8 @@ partial class Data {
    throw new InvalidDataException("工作区时间轴无效。");
   if(d.ByRow)d.SamplePeriod=0;
   else if(!Ok(d.SamplePeriod)||d.SamplePeriod<=0||!Ok(1/d.SamplePeriod))d.SamplePeriod=DetectPeriod(d.T);
+  if(d.RestartRows.Any(i=>i<=0||i>=d.T.Length))throw new InvalidDataException("工作区时间拼接位置无效。");
+  d.MeasureGaps();
   if(d.Mapping!=null){d.StampAt(0);d.StampAt(d.T.Length-1);}
   for(int i=0;i<s.Pinned.Length;i++)s.Plan.Cursors[i].Time=d.T[s.Pinned[i]];
   Plot.ValidateCharts(d,s.Plan);
@@ -122,10 +128,11 @@ partial class MainForm {
    ScrollX=(double)boardAcross.Value/PageWidth,Scroll=(double)boardScroll.Value/PageHeight,Limits=plan.Charts.Select(p=>
     cards.ContainsKey(p)&&cards[p].Plot!=null?cards[p].Plot.SaveLimits():null).ToArray()};
   if(data!=null){
-   plan.Cursors=PinSnapshot();plan.Calendar=data.InputCalendar;
+   plan.Cursors=PinSnapshot();plan.Calendar=data.InputCalendar;plan.Timing=data.Timing;
+   s.Calibrated=data.Calibrated;s.AuxPeriod=data.AuxPeriod;s.NoCalendar=data.NoCalendar;
    s.Pinned=clock.Pins.Select(p=>p.Index).ToArray();
    s.Time=data.Time;s.ByRow=data.ByRow;s.EstimatedTimes=data.EstimatedTimes;s.FallbackTime=data.FallbackTime;s.Scale=data.InputScale;s.Rows=data.T.Length;s.Phases=data.Phases;
-   s.SamplePeriod=data.SamplePeriod;
+   s.SamplePeriod=data.SamplePeriod;s.FirstBackstep=data.FirstBackstep;s.RestartRows=data.RestartRows;
    s.Order=data.SignalOrder();s.Origin=data.Origin.ToString(CultureInfo.InvariantCulture);s.Utc=data.Utc;
    foreach(var c in data.Y.Concat(data.Removed)){
     string id=storage==null?standaloneIds.GetValue(c.Value,_=>Guid.NewGuid().ToString("N")):storage.ColumnId(c.Value);

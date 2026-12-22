@@ -10,7 +10,7 @@ sealed class SignalSummary {
  public int Count,Missing,MinAt=-1,MaxAt=-1;
  public double Min=double.NaN,Max=double.NaN,Mean=double.NaN,Rms=double.NaN,
   Deviation=double.NaN,Area=double.NaN,Delta=double.NaN;
- public SignalSummary(double[] t,double[] y,Span range){
+ public SignalSummary(double[] t,double[] y,Span range,bool[] breaks=null){
   double mean=0,m2=0,sum=0,scale=0,integral=0;int pairs=0;
   for(int i=range.Start;i<=range.End;i++){
    double x=y[i];if(!Data.Ok(x)){Missing++;continue;}
@@ -20,7 +20,7 @@ sealed class SignalSummary {
    double a=Math.Abs(x);
    if(a>scale){sum=1+sum*(scale/a)*(scale/a);scale=a;}
    else if(scale>0)sum+=(a/scale)*(a/scale);
-   if(i>range.Start&&Data.Ok(y[i-1])){
+   if(i>range.Start&&Data.Ok(y[i-1])&&(breaks==null||!breaks[i])){
     integral+=(.5*y[i-1]+.5*x)*(t[i]-t[i-1]);pairs++;
    }
   }
@@ -140,7 +140,7 @@ partial class MainForm {
    var t=source.T;
    var rows=new List<DataGridViewRow>();
    foreach(string key in signals)foreach(var r in ranges){
-    var m=new SignalSummary(t,source.Get(key),r);
+    var m=new SignalSummary(t,source.Get(key),r,source.Breaks);
     var row=new DataGridViewRow();
     row.CreateCells(grid,key,r.Name,m.Count,m.Missing,V(m.Mean),V(m.Rms),V(m.Deviation),V(m.Min),V(m.Max),V(m.Max-m.Min),
      V(m.Delta),V(m.Area),m.MinAt<0?null:V(t[m.MinAt]),m.MaxAt<0?null:V(t[m.MaxAt]),t[r.Start],t[r.End]);

@@ -79,10 +79,10 @@ partial class MainForm:SignalLabForm {
   Remember();project=null;
   bool prepared=data==null&&plan.Charts.Count>0;
   if(!prepared&&data!=null)plan=new Template();
-  path=file;data=d;plan.Table=d.Table;plan.Calendar=d.InputCalendar;plan.Time=d.InputTime;plan.Scale=d.InputScale;plan.ByRow=d.InputByRow;
+  path=file;data=d;plan.Table=d.Table;plan.Timing=d.Timing;plan.Calendar=d.InputCalendar;plan.Time=d.InputTime;plan.Scale=d.InputScale;plan.ByRow=d.InputByRow;
   enlarged=null;hideFormula();
   name.Clear();expr.Clear();RefreshLists();
-  if(!prepared&&columns.Items.Count>0)AddView(Signals().Take(2).ToArray(),null);
+  if(!prepared&&columns.Items.Count>0)AddView(Signals().Where(s=>s!=d.RawTimeKey&&s!=d.AuxKey).Take(2).ToArray(),null);
   if(string.Equals(Path.GetExtension(file),".txt",StringComparison.OrdinalIgnoreCase))
    status.Text=(d.TimeNote==""?"":d.TimeNote+"   ·   ")+Path.GetFileName(file)+"  ·  "+d.TableDescription+"  ·  "+d.T.Length.ToString("N0")+" 行  ·  "+(d.Y.Count-1)+" 个信号";
   else if(d.TimeNote!="")ShowHints();

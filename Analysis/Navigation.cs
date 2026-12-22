@@ -122,7 +122,7 @@ partial class MainForm {
    Command(m,"自由布局",FreeLayout).Checked=plan.Arrangement=="free";
    Command(m,"复位坐标轴",ResetZoom,"Home");
    if(data!=null&&data.Mapping!=null)
-    Command(m,"横轴显示采集时刻",ToggleClock).Checked=data.ClockLabels;
+    Command(m,"横轴显示"+data.ClockLabel,ToggleClock).Checked=data.ClockLabels;
    Command(m,focusMode?"退出专注模式":"专注看图",ToggleFocus,"F11",data!=null);
    if(ActiveChart!=null&&ActiveChart.Columns.Length>0)Command(m,"图例复位",()=>cards[Current()].Plot.RestoreLegend());
    Divide(m);

@@ -245,14 +245,15 @@ partial class Plot {
     var y=data.Get(key);
     var path=new List<PointF>();
     for(int i=range.Start;i<=range.End;i++){
-     if(!Data.Ok(y[i])||!Data.Ok(axis[i])){
+     bool invalid=!Data.Ok(y[i])||!Data.Ok(axis[i]);
+     if(invalid||data.DrawBreak(i)){
       if(path.Count>0){Path(path.ToArray(),color,weight,pattern);path.Clear();}
-      continue;
+      if(invalid)continue;
      }
      var pt=new PointF(PX(axis[i]),PY(y[i]*factor));
      if(chart.Dots){Dot(pt,color,weight*1.1f);continue;}
      path.Add(pt);
-     if(path.Count==8192&&i<range.End&&Data.Ok(y[i+1])&&Data.Ok(axis[i+1])){
+     if(path.Count==8192&&i<range.End&&!data.DrawBreak(i+1)&&Data.Ok(y[i+1])&&Data.Ok(axis[i+1])){
       Path(path.ToArray(),color,weight,pattern);path.Clear();path.Add(pt);
      }
     }

@@ -24,7 +24,7 @@ partial class Plot {
   File.WriteAllText(file,new JavaScriptSerializer().Serialize(t));
  }
  public static Data Run(string file,Template t){
-  var d=Data.Load(file,t.Time,t.Scale,t.ByRow,t.Calendar,t.Table);
+  var d=Data.Load(file,t.Time,t.Scale,t.ByRow,t.Calendar,t.Table,t.Timing);
   foreach(var r in t.Steps)d.Apply(r);
   if(t.DeletedSignals!=null)d.RemoveSignals(t.DeletedSignals);
   ValidateCharts(d,t);

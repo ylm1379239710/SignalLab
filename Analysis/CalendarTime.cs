@@ -14,11 +14,11 @@ public sealed class CalendarMapping {
  }
  internal bool HasDate{get{return Stamp!=null||Date!=null||Year!=null;}}
 }
-sealed class ClockGuess {
+sealed partial class ClockGuess {
  public string Number;
  public double Scale=1;
  public CalendarMapping Calendar;
- public static ClockGuess Detect(string[] header,string[] row){
+ static ClockGuess DetectBase(string[] header,string[] row){
   var names=header.Select(x=>Regex.Replace(x.Trim().ToLowerInvariant(),@"[\s_\-\[\]（）()./]","").Replace("μ","u").Replace("µ","u")).ToArray();
   Func<string,string> match=choices=>{
    foreach(var name in choices.Split('|')){
@@ -32,7 +32,7 @@ sealed class ClockGuess {
    Year=match("年|年份|year|yyyy|yr"),Month=match("月|月份|month|mon|mo"),Day=match("日|日期日|day|dd"),
    Hour=match("时|小时|时钟时|hour|hours|hh|hr|h"),Minute=match("分|分钟|minute|minutes|min|mi"),
    Second=match("秒|秒数|second|seconds|ss|sec|secs"),Date=match("日期|年月日|采集日期|date|ymd|yyyymmdd"),
-   Clock=match("时间|时刻|时分秒|time|clock|timeofday|hhmmss|采集时间|采集时刻|timestamp|时间戳")
+   Clock=match("时间|时刻|时分秒|time|clock|timeofday|hhmmss|采集时间|采集时刻|拼接时刻|timestamp|时间戳")
   };
   if(m.Hour!=null&&match("y")!=null&&match("d")!=null&&header.Contains("M")&&header.Contains("m")){
    m.Year=match("y");m.Month="M";m.Day=match("d");m.Minute="m";
@@ -49,9 +49,14 @@ sealed class ClockGuess {
   }
   bool ymd=m.Year!=null&&m.Month!=null&&m.Day!=null;
   bool hms=m.Hour!=null&&m.Minute!=null&&m.Second!=null;
+  if(!hms&&(m.Clock==null||!Regex.IsMatch(sample(m.Clock),@"^\d{1,2}[:时]"))){
+   string tod=header.FirstOrDefault(k=>Regex.IsMatch(k,@"^(时间|时刻|实际时间|辅助时间|世界时间|系统时间|时分秒|time|clock|walltime|timeofday)$",RegexOptions.IgnoreCase)&&Regex.IsMatch(sample(k),@"^\d{1,2}[:时]"));
+   if(tod!=null)m.Clock=tod;
+  }
   if(ymd)m.Date=null;else m.Year=m.Month=m.Day=null;
   if(hms)m.Clock=null;else m.Hour=m.Minute=m.Second=null;
-  string stamp=match("datetime|日期时间|年月日时分秒|采集时刻|采集日期时间|timestamp|时间戳|日期时刻");
+  string stamp=match("datetime|日期时间|年月日时分秒|采集时刻|拼接时刻|采集日期时间|实际时间|辅助时间|世界时间|系统时间|walltime|auxiliarytime|timestamp|时间戳|日期时刻");
+  if(!ymd&&m.Date==null&&!hms&&stamp!=null&&Regex.IsMatch(sample(stamp),@"^\d{1,2}[:时]"))m.Clock=stamp;
   if((ymd||m.Date!=null)&&(hms||m.Clock!=null)){
    g.Calendar=m;return g;
   }
@@ -59,7 +64,7 @@ sealed class ClockGuess {
    .FirstOrDefault(v=>Regex.IsMatch(sample(v),@"^\d{1,4}[-/.年]\d{1,2}[-/.月]\d{1,4}日?(?:[Tt ]|$|(?<=日)\d)|^\d{8}[Tt ]\d|^\d{14}(?:[.,]\d+)?$")&&
     (v==stamp||v==m.Clock||v==header[0]||!Regex.IsMatch(sample(v),@"^\d{14}$")));
   if(candidate!=null){
-   if(candidate=="采集时刻"&&header.Length>1&&header[0]==candidate&&header[1]=="相对时间(s)")m.Fraction=null;
+   if((candidate=="采集时刻"||candidate=="拼接时刻")&&header.Length>1&&header[0]==candidate&&header[1]=="相对时间(s)")m.Fraction=null;
    g.Calendar=new CalendarMapping{Stamp=candidate,Fraction=m.Fraction,FractionUnit=m.FractionUnit};return g;
   }
   if(hms){g.Calendar=m;return g;}
@@ -184,6 +189,11 @@ sealed class CalendarReader {
   if(samples==0)Origin=value;
   samples++;previous=value;return value;
  }
+ public double ReadOptional(string[] row,long line){
+  if(components.Any(i=>string.IsNullOrWhiteSpace(row[i])))return double.NaN;
+  try{return (double)(Parse(row)-Origin);}
+  catch(FormatException){return double.NaN;}
+ }
  public double Read(string[] row,long line){
   if(samples>0)foreach(int index in components)if(string.IsNullOrWhiteSpace(row[index]))return double.NaN;
   try{return (double)(Parse(row)-Origin);}
@@ -200,25 +210,63 @@ sealed class CalendarReader {
 
 partial class Data {
  internal CalendarMapping InputCalendar;
- public CalendarMapping Mapping{get{return ByRow?null:InputCalendar;}}
+ internal bool NoCalendar;
+ public CalendarMapping Mapping{get{return ByRow||NoCalendar?null:InputCalendar;}}
  // An automatic sample axis must not force subsequent files in the template to ignore their clocks.
  internal string FallbackTime;
  internal string InputTime{get{return FallbackTime??Time;}}
  internal bool InputByRow{get{return ByRow&&FallbackTime==null;}}
  internal int EstimatedTimes;
+ internal long FirstBackstep;
+ internal List<int> RestartRows=new List<int>();
+ internal int Restarts{get{return RestartRows.Count;}}
+ internal bool[] Breaks;
+ internal int GapCount,LargestGapAt;
+ internal double LargestGap;
+ // Keep short dropouts on the measured time base. Never interpolate across a long interruption.
+ bool LongGap(double delta){return delta>=SamplePeriod*(10-1e-6);}
+ internal void MeasureGaps(){
+  if(SamplePeriod>0&&Timing.DetectGaps)for(int i=1;i<T.Length;i++){
+   double delta=T[i]-T[i-1];
+   if(!LongGap(delta))continue;
+   if(Breaks==null)Breaks=new bool[T.Length];
+   Breaks[i]=true;
+   GapCount++;
+   if(delta>LargestGap){LargestGap=delta;LargestGapAt=i;}
+  }
+  if(Restarts==0)return;
+  if(Breaks==null)Breaks=new bool[T.Length];
+  foreach(int row in RestartRows)Breaks[row]=true;
+ }
+ internal bool BreakBefore(int i){return Breaks!=null&&Breaks[i];}
+ internal string TimeDetails(){
+  string note=TimeNote+(AuxPeriod>0?"\n辅助时钟通常每 "+AuxPeriod.ToString("G5")+" s 更新一次，估算间隔受其精度影响。":"");
+  if(GapCount==0)return note;
+  int i=LargestGapAt;
+  string left=Mapping==null?Num(T[i-1])+" s":StampAt(i-1);
+  string right=Mapping==null?Num(T[i])+" s":StampAt(i);
+  return note+"\n最大间隔  "+left+" → "+right+"\n相邻记录间隔达到 10 个采样周期时识别为缺口，不补点。";
+ }
+ internal string RawTimeKey;
+ internal string ClockLabel{get{return Restarts>0||Timing.Primary!=null?"拼接时刻":"采集时刻";}}
  internal double SamplePeriod;
  internal static string PeriodLabel(double period){
   return "采样周期约 "+period.ToString("G5")+" s（"+(1/period).ToString("G5")+" Hz）";
  }
  internal string TimeNote{
   get{
-   if(FallbackTime!=null)return "时间间隔无法分辨，已按样本序号计算";
-   string period=SamplePeriod>0?PeriodLabel(SamplePeriod):"";
-   return EstimatedTimes==0?period:period+(period==""?"":"  ·  ")+"已估算 "+EstimatedTimes.ToString("N0")+" 个时刻";
+   if(FallbackTime!=null)return FirstBackstep>0?"第 "+FirstBackstep+" 行起时间不连续，已按样本序号计算（单位为点）":"时间间隔无法分辨，已按样本序号计算";
+   string period=SamplePeriod>0?(Timing.Period>0?"指定周期 "+SamplePeriod.ToString("G6")+" s":PeriodLabel(SamplePeriod)):"";
+   if(Timing.Primary!=null||Timing.Auxiliary!=null)period=(NoCalendar?"辅助时钟无效，使用主时间轴":"双时间轴")+"  ·  "+period;
+   if(GapCount>0)period="时间缺口 "+GapCount+" 处，最大间隔 "+LargestGap.ToString("G6")+" s  ·  "+period;
+   if(Independent&&Restarts==0)period="独立分段  ·  "+period;
+   if(Restarts>0)return ResetNote()+"  ·  "+period+(EstimatedTimes>0?"  ·  另估算 "+EstimatedTimes+" 个时刻":"");
+   return EstimatedTimes==0?period:period+(period==""?"":"  ·  ")+"已估算 "+EstimatedTimes.ToString("N0")+" 个时刻"+
+    (FirstBackstep>0?"（首次回退在第 "+FirstBackstep+" 行）":"");
   }
  }
  // Repeated clock readings represent a group of samples between two distinct timestamps.
- internal static double DetectPeriod(double[] times){
+ internal static double DetectPeriod(double[] times,bool distinct=false){
   if(times.Length<3)return 0;
   var steps=new double[Math.Min(times.Length-1,4096)];
   int count=0;
@@ -227,7 +275,7 @@ partial class Data {
    next=first+1;
    while(next<times.Length&&times[next]==times[first])next++;
    if(next==times.Length)break;
-   double dt=(times[next]-times[first])/(next-first);
+   double dt=(times[next]-times[first])/(distinct?1:next-first);
    if(!(dt>0)||!Ok(dt))continue;
    // Reservoir sampling bounds the cost of sorting long recordings.
    int slot=count<steps.Length?count:random.Next(count+1);
@@ -242,8 +290,18 @@ partial class Data {
   for(int i=0;i<n;i++)if(Math.Abs(steps[i]-median)<=median*.05)matches++;
   return matches*5>=n*3&&Ok(1/median)?median:0;
  }
- internal void PrepareTimeline(Dictionary<int,long> issues){
-  SamplePeriod=DetectPeriod(T);
+ internal void PrepareTimeline(Dictionary<int,long> issues,double[] aux=null){
+  SamplePeriod=Timing.Period>0?Timing.Period:DetectPeriod(T);
+  if(aux!=null){
+   double tick=DetectPeriod(aux,true)*Timing.AuxScale;
+   if(Ok(tick))AuxPeriod=tick;
+  }
+  if(!Timing.Expand)for(int i=1;i<T.Length;i++)if(T[i]==T[i-1])
+   throw new Exception("时间列含重复时刻。请启用自动展开或使用样本序号，所有记录都会保留。");
+  foreach(var issue in issues){
+   int i=issue.Key;
+   if(i>0&&T[i]<T[i-1]){FirstBackstep=issue.Value;break;}
+  }
   if(SamplePeriod>0&&issues.Count>0){
    for(int i=1;i<T.Length-1;i++){
     double left=T[i-1],right=T[i+1];
@@ -260,33 +318,89 @@ partial class Data {
   foreach(var issue in issues){
    int i=issue.Key;
    if(!Ok(T[i]))throw new Exception("时间列第 "+issue.Value+" 行为空或不是有效数值，无法推断时间。");
-   if(i>0&&T[i]<T[i-1])throw new Exception("时间列第 "+issue.Value+" 行时间倒退，早于上一条时间。请检查日期或文件顺序。");
   }
-  ResolveTies();
+  if(FirstBackstep>0&&SamplePeriod<=0&&Timing.Reset==1&&aux==null){
+   for(int i=1;i<T.Length;i++)if(T[i]<T[i-1])RestartRows.Add(i);
+   UseSampleAxis();MeasureGaps();return;
+  }
+  int start=0;
+  if(FirstBackstep>0){
+   for(int i=1;i<T.Length;i++){
+    if(T[i]>=T[i-1])continue;
+    if(SamplePeriod>0&&ShortGlitch(start,i))continue;
+    FinishSegment(start,i,aux);
+    if(ByRow)return;
+    start=i;
+    RestartRows.Add(i);
+   }
+  }
+  FinishSegment(start,T.Length,aux);
+  if(Timing.Reset==2&&Timing.Intervals.Length>1&&Timing.Intervals.Length!=Restarts)
+   throw new Exception("检测到 "+Restarts+" 处重置，手动间隔请填一个统一值，或按顺序填写相同数量的值。");
+  MeasureGaps();
  }
- // Keep the measured anchors and avoid spreading duplicate frames across a recording pause.
- void ResolveTies(){
+ void UseSampleAxis(){
+  FallbackTime=Time;
+  ByRow=true;
+  if(Timing.Reset==2)throw new Exception("时间列精度不足，请指定采样周期或改用样本序号。");
+  if(Timing.Reset!=1)RestartRows.Clear();
+  EstimatedTimes=Calibrated=0;SamplePeriod=0;
+ }
+ // Only bridge a local reversal if the original clock resumes. A running new clock needs its own offset.
+ bool ShortGlitch(int start,int i){
+  double previous=T[i-1];
+  if(i+1==T.Length){if(previous-T[i]>10*SamplePeriod||Timing.Reset!=0)return false;T[i]=previous;return true;}
+  double next=T[i+1];
+  if(i>start+1&&previous-T[i-2]>1.5*SamplePeriod&&T[i]>T[i-2]&&next>previous){
+   // Keep an adjacent swap on its own side of a long gap.
+   if(previous-T[i]<=1.5*SamplePeriod){
+    T[i-1]=T[i];T[i]=previous;EstimatedTimes+=2;return true;
+   }
+   // If the later clock continues across a long jump, retain its first measured point.
+   if(LongGap(previous-T[i-2])&&next-previous<=1.5*SamplePeriod){
+    T[i]=previous;return true;
+   }
+   // An isolated forward spike before a real gap.
+   T[i-1]=T[i-2];
+   if(T[i]-T[i-2]<1.5*SamplePeriod)T[i]=T[i-2];
+   return true;
+  }
+  if(next==previous&&i>start+1&&T[i-2]==previous||next>previous&&next-T[i]>1.5*SamplePeriod){
+   T[i]=previous;
+   return true;
+  }
+  return false;
+ }
+ // Expand ties within each recording before connecting it, including its last coarse timestamp.
+ void FinishSegment(int begin,int end,double[] aux){
   double step=0;
-  for(int i=1;i<T.Length;i++){
+  for(int i=begin+1;i<end;i++){
    if(T[i]>T[i-1]){step=T[i]-T[i-1];continue;}
    int first=i-1;
    double start=T[first];
-   while(i<T.Length&&T[i]==start)i++;
-   if(i<T.Length)step=(T[i]-start)/(i-first);
-   if(SamplePeriod>0&&(i==T.Length||T[i]-start>(i-first+.5)*SamplePeriod))step=SamplePeriod;
+   while(i<end&&T[i]==start)i++;
+   if(i<end)step=(T[i]-start)/(i-first);
+   if(SamplePeriod>0&&(i==end||T[i]-start>(i-first+.5)*SamplePeriod))step=SamplePeriod;
    for(int j=first+1;j<i;j++){
     double value=start+step*(j-first);
-    if(!Ok(value)||value<=T[j-1]||i<T.Length&&value>=T[i]||
-       Mapping!=null&&Mapping.HasDate&&(value>=315537897600d||decimal.Round(Origin+(decimal)value,9)>=315537897600m)){
-     FallbackTime=Time;
-     ByRow=true;
-     EstimatedTimes=0;SamplePeriod=0;
-     return;
+    if(!ValidMoment(value)||value<=T[j-1]||i<end&&value>=T[i]){
+     UseSampleAxis();return;
     }
     T[j]=value;
     EstimatedTimes++;
    }
   }
+  if(begin==0)return;
+  double origin=T[begin],firstTime=T[begin-1]+JoinInterval(begin,end,aux);
+  for(int i=begin;i<end;i++){
+   double value=firstTime+(T[i]-origin);
+   if(!ValidMoment(value)||value<=T[i-1]){UseSampleAxis();return;}
+   T[i]=value;
+  }
+ }
+ bool ValidMoment(double value){
+  return Ok(value)&&(Mapping==null||!Mapping.HasDate||
+   value<315537897600d&&decimal.Round(Origin+(decimal)value,9)<315537897600m);
  }
  public double InputScale=1;
  internal decimal Origin;
@@ -301,7 +415,7 @@ partial class Data {
   return "+"+(int)(seconds/86400)+"d "+text;
  }
  internal string ClockTitle(){
-  string title=Utc?"采集时刻 (UTC)":"采集时刻";
+  string title=ClockLabel+(Utc?" (UTC)":"");
   if(!Mapping.HasDate||T.Last()>=86400)return title;
   var start=StampAt(0).Substring(0,10);var end=StampAt(T.Length-1).Substring(0,10);
   return title+"   "+start+(start==end?"":" — "+end);

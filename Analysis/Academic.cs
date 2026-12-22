@@ -50,7 +50,7 @@ public partial class PanelSpec {
   get{return AxisName+(string.IsNullOrWhiteSpace(YUnit)?"":" ("+YUnit.Trim()+")");}
  }
  internal string XCaption(Data d,bool offset){
-  return !string.IsNullOrEmpty(X)?X:d.ByRow?"样本序号":d.ClockLabels?d.ClockTitle():offset||d.Mapping!=null?"相对时间 (s)":"时间 (s)";
+  return !string.IsNullOrEmpty(X)?X:d.ByRow?"样本序号":d.ClockLabels?d.ClockTitle():d.Restarts>0?"拼接时间 (s)":offset||d.Mapping!=null?"相对时间 (s)":"时间 (s)";
  }
  internal PanelSpec ForPreview(){
   var draft=(PanelSpec)MemberwiseClone();draft.CopyLines(this);draft.CopyLegend(this);

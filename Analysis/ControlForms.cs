@@ -44,7 +44,7 @@ partial class Processing {
    var tolerance=Numeric("误差带",2,"% 阶跃幅度");
    Note("默认前值和目标取自区间两端，请按真实指令修正。");
    Note("调节时间以最后一次越界后首个带内样本为准。");
-   report=()=>ControlOps.Step(source.T,source.Get(measured.Text),range,ReadNumber(before.Text),ReadNumber(after.Text),ReadNumber(tolerance.Text),unit);
+   report=()=>ControlOps.Step(source.T,source.Get(measured.Text),range,ReadNumber(before.Text),ReadNumber(after.Text),ReadNumber(tolerance.Text),unit,source.Breaks);
    return;
   }
   if(current.Group=="跟踪与性能"){

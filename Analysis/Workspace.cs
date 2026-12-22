@@ -129,7 +129,7 @@ partial class MainForm {
   clock.Tracked+=ReadPoint;
   reading.Click+=(o,e)=>ToggleClock();
   var timeTip=new ToolTip();FormClosed+=(o,e)=>timeTip.Dispose();
-  reading.MouseEnter+=(o,e)=>timeTip.SetToolTip(reading,data!=null&&data.Mapping!=null?"单击切换横轴的采集时刻与相对秒数":"当前采样点");
+  reading.MouseEnter+=(o,e)=>timeTip.SetToolTip(reading,data!=null&&data.Mapping!=null?"单击切换横轴的"+data.ClockLabel+"与相对秒数":"当前采样点");
   var player=Row(play,Wide(speed,76),Wide(seek,260),reading);player.Dock=DockStyle.Bottom;
   player.Resize+=(o,e)=>seek.Width=Math.Max(Px(100),player.ClientSize.Width-Px(data!=null&&data.Mapping!=null?565:470));
   var top=Navigation(()=>formulas.Visible=!formulas.Visible);
@@ -139,6 +139,7 @@ partial class MainForm {
   left.VisibleChanged+=(o,e)=>Invalidate();
   var footer=new Panel{Dock=DockStyle.Bottom,Height=33,BackColor=Color.White,Padding=new Padding(14,0,15,0)};
   status.Dock=DockStyle.Fill;status.ForeColor=SignalLabStyle.Grey;status.AutoEllipsis=true;status.UseMnemonic=false;status.TextAlign=ContentAlignment.MiddleLeft;
+  status.MouseEnter+=(o,e)=>timeTip.SetToolTip(status,data==null?"":data.TimeDetails());
   status.Font=new Font(Font.FontFamily,9);footer.Controls.Add(status);footer.Controls.Add(footerAction);
   footerAction.Click+=(o,e)=>Guard(()=>{if(data==null)FindAction();else if(focusMode)ToggleFocus();else Statistics();});
   Controls.Add(right);Controls.Add(left);Controls.Add(footer);Controls.Add(top);
@@ -248,7 +249,7 @@ partial class MainForm {
    SignalLabStyle.Table(grid);
    int first=Selected().Start;
    int extra=data.Mapping==null?0:1;
-   if(extra>0)grid.Columns.Insert(0,new DataGridViewTextBoxColumn{HeaderText="采集时刻",Width=245,SortMode=DataGridViewColumnSortMode.NotSortable});
+   if(extra>0)grid.Columns.Insert(0,new DataGridViewTextBoxColumn{HeaderText=data.ClockLabel,Width=245,SortMode=DataGridViewColumnSortMode.NotSortable});
    grid.CellValueNeeded+=(o,e)=>e.Value=e.ColumnIndex<extra?data.StampAt(e.RowIndex+first):Data.Num(arrays[e.ColumnIndex-extra][e.RowIndex+first]);
    grid.RowCount=Selected().End-first+1;
    grid.Columns[0].Frozen=true;f.Controls.Add(grid);StopPlay();

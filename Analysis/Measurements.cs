@@ -64,7 +64,7 @@ partial class MainForm {
   status.Text=clock.Placing?"在图中单击可连续添加游标，拖动调整位置。按 Esc 结束放置，保留已添加的游标。":
    (data.TimeNote==""?"":data.TimeNote+"   ·   ")+Path.GetFileName(project==null?path:project.File)+"   ·   "+data.T.Length.ToString("N0")+" 行   ·   "+(data.Y.Count-1)+" 个信号"+
     (data.ByRow||data.SamplePeriod>0||data.T.Length<2?"":"   ·   平均 "+((data.T.Length-1)/(data.T.Last()-data.T[0])).ToString("G5")+" Hz")+
-    (data.EstimatedTimes>0||data.FallbackTime!=null?"":focusMode?"       F11 或 Esc 退出专注模式":data.Mapping!=null?"       单击播放栏时间切换横轴显示":"       Shift + 单击放游标     双击 Y 轴改样式");
+    (data.GapCount>0||data.EstimatedTimes>0||data.Restarts>0||data.FallbackTime!=null?"":focusMode?"       F11 或 Esc 退出专注模式":data.Mapping!=null?"       单击播放栏时间切换横轴显示":"       Shift + 单击放游标     双击 Y 轴改样式");
  }
  void TogglePins(){
   Need();StopPlay();clock.Placing=!clock.Placing;clock.NotifyPins();ShowHints();
@@ -156,7 +156,7 @@ partial class MainForm {
  IEnumerable<string> PinRows(){
   string[] keys=Signals();
   var labels=new List<string>{"游标","基准游标",data.ByRow?"样本序号":"时间(秒)",data.ByRow?"点数差":"时间差(秒)"};
-  if(data.Mapping!=null)labels.Add("采集时刻");
+  if(data.Mapping!=null)labels.Add(data.ClockLabel);
   foreach(var key in keys){labels.Add(key);labels.Add("差值("+key+")");}
   yield return string.Join(",",labels.Select(s=>"\""+s.Replace("\"","\"\"")+"\""));
   int baseline=clock.Reference.Index;

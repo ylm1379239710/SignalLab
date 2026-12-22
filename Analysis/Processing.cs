@@ -202,7 +202,7 @@ partial class Processing : SignalLabForm {
     feedback.Text="请确认区间内只有一次阶跃，且记录覆盖稳定段。指标可导出为 CSV。";
    }else{
     var step=build();step.Name=output.Text.Trim();
-    var copy=new Data{ByRow=source.ByRow,Removed=source.Removed,Y=new Dictionary<string,double[]>(source.Y),Time=source.Time,T=source.T,Phases=new List<Span>(source.Phases)};
+    var copy=new Data{ByRow=source.ByRow,Removed=source.Removed,Y=new Dictionary<string,double[]>(source.Y),Time=source.Time,T=source.T,Timing=source.Timing,Breaks=source.Breaks,Phases=new List<Span>(source.Phases)};
     copy.Apply(step);
     var y=copy.Get(step.Name);
     int valid=0;double low=double.PositiveInfinity,high=double.NegativeInfinity;

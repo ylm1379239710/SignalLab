@@ -207,7 +207,7 @@ partial class StageDialog:SignalLabForm {
   delay.Stop();intervals.Rows.Clear();
   try{
    var rule=Build();
-   var sample=new Data{T=source.T,Time=source.Time,Y=keys.ToDictionary(k=>k,k=>source.Original(k))};
+   var sample=new Data{T=source.T,Timing=source.Timing,Breaks=source.Breaks,Time=source.Time,Y=keys.ToDictionary(k=>k,k=>source.Original(k))};
    sample.Apply(rule);
    foreach(var s in sample.Phases.Take(300))intervals.Rows.Add(intervals.Rows.Count+1,Data.Num(source.T[s.Start]),Data.Num(source.T[s.End]),
     (source.T[s.End]-source.T[s.Start]).ToString("G8"),s.End-s.Start+1);

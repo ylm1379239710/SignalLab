@@ -24,13 +24,13 @@ partial class MainForm {
   add("工作区","启用工程双击打开",EnableDoubleClick,"","Windows 文件关联 csvproj");
   add("文件","打开示例",Demo,"","体验曲线联动与任务分段");
   add("文件","粘贴 Excel 表格",PasteTable,"Ctrl + V","从剪贴板导入已分列的表格，含表头");
-  add("文件","指定分隔符和时间列",()=>Import(Open(Files).FirstOrDefault()),"","年月日时分秒 日期 时间戳 样本序号 毫秒 微秒 纳秒");
+  add("文件","指定分隔符和时间列",()=>Import(Open(Files).FirstOrDefault()),"","年月日时分秒 日期 时间戳 样本序号 毫秒 微秒 纳秒 双时间轴 辅助时间 重置 采样周期");
   if(Autosaving&&HasWorkspace)add("工作区","立即保存工作区",SaveNow,"Ctrl + Shift + S","保存数据、计算、布局、游标和分段");
   if(storage!=null)add("工作区",Autosaving?"关闭自动保存与恢复":"开启自动保存与恢复",()=>SetAutoSave(!Autosaving),"","下次启动自动恢复工作区");
   if(previous!=null)add("文件","返回上一份分析",SwitchBack,"Alt + ←",Path.GetFileName(previous.File));
   if(data!=null){
    if(data.Mapping!=null)add("视图","切换横轴时间显示",ToggleClock,"","采集时刻 相对秒 时间格式");
-   add("文件","重新设置分隔符和时间轴",Reimport,"","日期时间 年月日时分秒 毫秒 列映射");
+   add("文件","重新设置分隔符和时间轴",Reimport,"","日期时间 年月日时分秒 毫秒 列映射 双时间轴 辅助时间 重置 采样周期");
    add("分析","区间统计与阶段对比",Statistics,"Ctrl + I","均方根 标准差 峰值 缺失 样本 积分 CSV");
    add("文件","换数据并沿用当前分析",ChooseReuse,"Ctrl + Shift + O","复用图表、计算、分段和出图样式");
    add("文件","保存工程",()=>SaveProject(false),"Ctrl + S","打包数据、图表、计算结果、游标和分段 工作区");

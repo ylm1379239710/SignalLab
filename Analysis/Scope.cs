@@ -164,9 +164,10 @@ partial class Scope:Control {
    };
    bool reduce=!XY&&b-a>box.Width*3;
    for(int i=a;i<=b;){
+    if(D.DrawBreak(i))flush(false);
     if(!Data.Ok(y[i])||!Data.Ok(x[i])){flush(false);i++;continue;}
     int start=i,low=i,high=i;int pixel=(int)PX(x[i]);i++;
-    if(reduce)while(i<=b&&Data.Ok(y[i])&&(int)PX(x[i])==pixel){
+    if(reduce)while(i<=b&&!D.DrawBreak(i)&&Data.Ok(y[i])&&(int)PX(x[i])==pixel){
      if(y[i]<y[low])low=i;if(y[i]>y[high])high=i;i++;
     }
     point(start);

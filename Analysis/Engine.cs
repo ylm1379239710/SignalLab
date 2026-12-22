@@ -44,6 +44,7 @@ public class CursorStamp {
 public class Template {
  public TableOptions Table;
  public CalendarMapping Calendar;
+ public TimelineOptions Timing;
  public ImageSettings Output=new ImageSettings();
  public List<string> DeletedSignals=new List<string>();
  public List<CursorStamp> Cursors=new List<CursorStamp>();
@@ -120,24 +121,38 @@ partial class Data {
    if(!Ok(relative[i])||!Ok(seconds[i])||i>0&&seconds[i]<=seconds[i-1]||Math.Abs(seconds[i]-relative[i])>0.5e-9)return false;
   return true;
  }
- public static Data Load(string path,string time=null,double scale=1,bool byRow=false,CalendarMapping calendar=null,TableOptions options=null){
-  return Load(new TableSource(path),time,scale,byRow,calendar,options);
+ public static Data Load(string path,string time=null,double scale=1,bool byRow=false,CalendarMapping calendar=null,TableOptions options=null,TimelineOptions timing=null){
+  return Load(new TableSource(path),time,scale,byRow,calendar,options,null,timing);
  }
- internal static Data Load(TableSource source,string time=null,double scale=1,bool byRow=false,CalendarMapping calendar=null,TableOptions options=null,Action<int> progress=null){
+ internal static Data Load(TableSource source,string time=null,double scale=1,bool byRow=false,CalendarMapping calendar=null,TableOptions options=null,Action<int> progress=null,TimelineOptions timing=null){
   var d=new Data{ByRow=byRow,Table=options};
   using(var p=new TableReader(source,options)){
    var h=Header(p);d.TableDescription=p.Description;
    long n=p.LineNumber;var row=p.ReadFields();
    if(row==null)throw new InvalidDataException("表头后没有数据行。");
    if(time==null&&!byRow&&calendar==null){
-    var guess=ClockGuess.Detect(h,row);calendar=guess.Calendar;time=guess.Number;
+    var guess=ClockGuess.Detect(h,row,()=>{
+     var sample=new List<string[]>();
+     using(var probe=new TableReader(source,options)){
+      Header(probe);
+      while(sample.Count<8&&!probe.EndOfData)sample.Add(probe.ReadFields());
+     }
+     return sample;
+    });
+    calendar=guess.Calendar;time=guess.Number;
     if(scale==1)scale=guess.Scale;
+    if(timing==null)timing=guess.Timing;
    }
    if(!Ok(scale)||scale<=0)throw new Exception("无效时间比例");
+   if(!byRow&&timing!=null)d.Timing=timing;
+   d.Timing.Validate(calendar,time,h);
+   bool dual=d.Timing.Primary!=null;
+   if(dual)time=d.Timing.Primary;
    d.InputScale=scale;d.InputCalendar=calendar;
    var reader=calendar==null?null:new CalendarReader(calendar,h);
    var skip=reader!=null&&!calendar.KeepComponents?new HashSet<string>(calendar.Fields()):new HashSet<string>();
-   int timeIndex=reader==null&&!byRow?Array.IndexOf(h,time):-1;
+   int timeIndex=(reader==null||dual)&&!byRow?Array.IndexOf(h,time):-1;
+   if(reader==null&&!byRow&&timeIndex<0)throw new Exception("找不到数值列 "+time);
    var issues=new Dictionary<int,long>();
    double previous=double.NegativeInfinity;
    var relative=new List<double>();
@@ -145,7 +160,7 @@ partial class Data {
    var values=new double[h.Length];
    bool fast=false;int count=0;
    do{
-    double moment=reader==null?0:reader.Read(row,n);
+    double moment=reader==null?0:dual?reader.ReadOptional(row,n):reader.Read(row,n);
     if(reader!=null)relative.Add(moment);
     for(int j=0;j<h.Length;j++){
      if(cols[j]==null)continue;
@@ -167,12 +182,23 @@ partial class Data {
    }while(fast||row!=null);
    for(int j=0;j<h.Length;j++)if(cols[j]!=null&&cols[j].Any(Ok))d.Y.Add(h[j],cols[j].ToArray());
    d.Time=time;
-   if(reader!=null){
+   double[] aux=null;
+   if(dual){
+    aux=relative.ToArray();
+    d.Origin=reader.Origin;d.Utc=reader.Utc;
+    d.RawTimeKey=time;
+    var original=d.Get(time);
+    var elapsed=new double[count];
+    for(int i=0;i<count;i++)elapsed[i]=(original[i]-original[0])*scale;
+    d.Time=d.AddTimeColumn("相对时间(s)",elapsed);
+    if(d.Timing.KeepRaw)d.AuxKey=d.AddTimeColumn("辅助相对时间(s)",aux);
+    else d.Y.Remove(time);
+   }else if(reader!=null){
     d.Origin=reader.Origin;d.Utc=reader.Utc;
     d.Time="相对时间(s)";
     // A displayed timestamp rounds to nanoseconds. Keep the full numeric precision of our CSV export.
     double[] exported;
-    bool reuse=(calendar.Stamp=="采集时刻"||calendar.Clock=="采集时刻")&&d.Y.TryGetValue(d.Time,out exported)&&
+    bool reuse=(calendar.Stamp=="采集时刻"||calendar.Clock=="采集时刻"||calendar.Stamp=="拼接时刻"||calendar.Clock=="拼接时刻")&&d.Y.TryGetValue(d.Time,out exported)&&
        exported[0]==0&&MatchesClock(exported,relative);
     if(!reuse){
      while(d.Y.ContainsKey(d.Time))d.Time+="_";
@@ -182,7 +208,25 @@ partial class Data {
    if(!byRow){
     d.T=d.Get(d.Time);
     if(scale!=1&&reader==null)for(int i=0;i<d.T.Length;i++)d.T[i]*=scale;
-    d.PrepareTimeline(issues);
+    if(d.Timing.Auxiliary!=null){
+     d.AuxKey=d.Timing.Auxiliary;
+     if(!d.Y.TryGetValue(d.AuxKey,out aux))aux=cols[Array.IndexOf(h,d.AuxKey)].ToArray();
+     if(!d.Timing.KeepRaw)d.Y.Remove(d.AuxKey);
+    }
+    d.PrepareTimeline(issues,aux);
+    if(dual&&!d.ByRow){
+     int at=Array.FindIndex(aux,Ok);
+     if(at>=0&&d.T[at]<315537897600d)d.Origin-=(decimal)d.T[at];
+     else d.NoCalendar=true;
+     if(calendar.HasDate&&(d.Origin<0||d.T.Last()>=315537897600d||d.Origin+(decimal)d.T.Last()>=315537897600m))d.NoCalendar=true;
+    }
+    if(!dual&&d.Timing.KeepRaw&&(d.FirstBackstep>0||d.EstimatedTimes>0&&(reader==null||timing!=null))&&(!d.ByRow||reader!=null)&&d.Y.Count>=2){
+     d.RawTimeKey=reader==null?"原始时间(s)":"原始相对时间(s)";
+     while(d.Y.ContainsKey(d.RawTimeKey))d.RawTimeKey+="_";
+     var raw=reader==null?cols[timeIndex].ToArray():relative.ToArray();
+     if(reader==null&&scale!=1)for(int i=0;i<raw.Length;i++)raw[i]*=scale;
+     d.Y.Add(d.RawTimeKey,raw);
+    }
     if(d.ByRow){
      if(reader!=null)d.Y.Remove(d.Time);
      else d.Y[d.Time]=cols[timeIndex].ToArray();
@@ -196,6 +240,7 @@ partial class Data {
    }
    if(d.Y.Count<2)throw new Exception("缺少信号列，请检查文件或改用样本序号。");
    d.Phases.Add(new Span{Name="全程",End=d.T.Length-1});
+   d.RecordingRanges();
    return d;
   }
  }
@@ -210,7 +255,21 @@ partial class Data {
   if(name==""||Y.ContainsKey(name)||name.Contains("]"))throw new Exception("请使用未占用的名称，不能含 ]");
   var formula=new Formula(this,r.Expr);
   var f=formula.Parse();
-  var a=Enumerable.Range(0,T.Length).Select(i=>f(i)).Select(v=>Ok(v)?v:double.NaN).ToArray();
+  var a=new double[T.Length];
+  if(Independent){
+   // Aggregate and lookup formulas must see only the current recording.
+   for(int start=0,end;start<T.Length;start=end){
+    end=start+1;while(end<T.Length&&!BreakBefore(end))end++;
+    var part=new Data{T=new double[end-start],Time=Time};
+    Array.Copy(T,start,part.T,0,end-start);
+    foreach(var key in formula.References){
+     var col=new double[end-start];Array.Copy(Get(key),start,col,0,col.Length);part.Y.Add(key,col);
+    }
+    var evaluate=new Formula(part,r.Expr).Parse();
+    for(int i=start;i<end;i++)a[i]=evaluate(i-start);
+   }
+  }else for(int i=0;i<T.Length;i++)a[i]=f(i);
+  for(int i=0;i<a.Length;i++)if(!Ok(a[i]))a[i]=double.NaN;
   int n=a.Length;
   var b=new double[n];
   if(r.IsStage){
@@ -218,7 +277,7 @@ partial class Data {
    for(int i=0;i<n;i++){
     if(!Ok(a[i])||a[i]==0)continue;
     int start=i;
-    while(i+1<n&&Ok(a[i+1])&&a[i+1]!=0)i++;
+    while(i+1<n&&!BreakBefore(i+1)&&Ok(a[i+1])&&a[i+1]!=0)i++;
     if(T[i]-T[start]<r.Arg)continue;
     count++;
     if(!r.NumbersOnly)Phases.Add(new Span{Name=name+" #"+count,Rule=name,Start=start,End=i});
@@ -228,17 +287,19 @@ partial class Data {
   }else if(r.Kind=="公式")b=a;
   else if(r.Kind=="移动平均"){
    if(r.Arg<1||r.Arg>n||r.Arg!=Math.Floor(r.Arg))throw new Exception("窗口须为 1 至样本数之间的整数");
-   int w=(int)r.Arg,k=0; double sum=0;
+   int w=(int)r.Arg,k=0,start=0; double sum=0;
    for(int i=0;i<n;i++){
+    if(BreakBefore(i)){sum=0;k=0;start=i;}
     if(Ok(a[i])){sum+=a[i];k++;}
-    if(i>=w&&Ok(a[i-w])){sum-=a[i-w];k--;}
+    if(i-start>=w&&Ok(a[i-w])){sum-=a[i-w];k--;}
     b[i]=k==0?double.NaN:sum/k;
    }
   }else if(r.Kind=="低通滤波"||r.Kind=="求导"||r.Kind=="积分"){
    if(r.Kind=="低通滤波"&&r.Arg<=0)throw new Exception("截止频率必须为正数");
    double total=0;
    for(int i=0;i<n;i++){
-    bool first=i==0||!Ok(a[i-1]);
+    if(Independent&&BreakBefore(i))total=0;
+    bool first=i==0||BreakBefore(i)||!Ok(a[i-1]);
     double dt=first?0:T[i]-T[i-1];
     if(!Ok(a[i]))b[i]=double.NaN;
     else if(r.Kind=="求导")b[i]=first?double.NaN:(a[i]-a[i-1])/dt;
@@ -247,7 +308,7 @@ partial class Data {
      b[i]=total;
     }else b[i]=first?a[i]:a[i]+(b[i-1]-a[i])*Math.Exp(-2*Math.PI*r.Arg*dt);
    }
-  }else b=ControlOps.Calculate(r,a,T);
+  }else b=ControlOps.Calculate(r,a,T,Breaks,Independent);
   for(int i=0;i<n;i++)if(!Ok(b[i]))b[i]=double.NaN;
   if(!b.Any(Ok))throw new Exception("计算没有产生有效数值，请检查输入和公式");
   r.Name=name;Y.Add(name,b);Inputs.Add(name,formula.References);
@@ -259,7 +320,7 @@ partial class Data {
    names[0]="时间(s)";while(names.Skip(1).Contains(names[0]))names[0]+="_";
   }
   using(var w=new StreamWriter(path,false,new UTF8Encoding(true))){
-   string label="采集时刻";while(names.Contains(label))label+="_";
+   string label=ClockLabel;while(names.Contains(label))label+="_";
    w.WriteLine((Mapping==null?"":label+",")+string.Join(",",names.Select(x=>"\""+x.Replace("\"","\"\"")+"\"")));
    for(int i=s.Start;i<=s.End;i++)w.WriteLine((Mapping==null?"":StampAt(i)+",")+string.Join(",",cols.Select(x=>Num(x[i]))));
   }
