@@ -1,0 +1,58 @@
+name: Publish SignalLab v1.1.4
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-v1.1.4.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  windows-x64:
+    if: github.repository == 'ylm1379239710/SignalLab' && github.event.before == '9ddffab04a8ffe04ddce40a8d47671f7655b8d2b'
+    runs-on: windows-2022
+    timeout-minutes: 10
+    env:
+      SOURCE_COMMIT: '9ddffab04a8ffe04ddce40a8d47671f7655b8d2b'
+    steps:
+      - name: Build the reviewed v1.1.4 source and verify the portable ZIP
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git init -q
+          git fetch --depth=1 https://github.com/ylm1379239710/SignalLab.git $env:SOURCE_COMMIT
+          if ($LASTEXITCODE) { throw 'Could not fetch the release commit' }
+          git checkout --detach FETCH_HEAD
+          if ($LASTEXITCODE -or (git rev-parse HEAD) -ne $env:SOURCE_COMMIT) { throw 'Wrong release commit' }
+          ./Analysis/build.ps1
+          python ./Analysis/package-signallab.py
+          if ($LASTEXITCODE) { throw 'Packaging failed' }
+          $app = Get-Item -LiteralPath ./SignalLab/SignalLab.exe
+          if ($app.VersionInfo.ProductName -ne 'SignalLab' -or $app.VersionInfo.ProductVersion -ne '1.1.4.0') {
+            throw 'Unexpected application version'
+          }
+          Get-FileHash -Algorithm SHA256 ./SignalLab-Windows-x64.zip | Format-List
+      - name: Publish the Windows portable build
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $notes = @'
+          **自动识别采样周期**　导入文件、粘贴 Excel 数据或批量套用模板时，SignalLab 会为每份数据估计采样周期。状态栏和滤波设置会显示识别出的频率，工程和工作区会保存识别结果。
+
+          下表展示了 50 Hz 数据中两种相似情况的处理结果。每个采样周期为 0.02 秒。
+
+          | 原始时间（秒） | 导入结果（秒） | 处理方式 |
+          |---|---|---|
+          | `0.04, 0.32, 0.08` | `0.04, 0.06, 0.08` | 前后两行相隔两个周期，修正中间的孤立异常 |
+          | `0.04, 0.08` | `0.04, 0.08` | 中间没有记录，保留间隙 |
+
+          程序保留信号值和原始行序。若无法可靠判断倒退原因，会提示原始行号。估算的时间可能影响求导、积分和分段，精确分析请优先使用设备记录的高精度时间戳。
+
+          使用 v1.1.0 至 v1.1.3 的用户可先保存工程，再从 **帮助 → 检查更新** 升级。自动更新只替换主程序。需要新版使用说明时，请下载完整便携包。首次使用请下载下方的 `SignalLab-Windows-x64.zip`，完整解压后双击 `SignalLab.exe`。需要 Windows x64 和 .NET Framework 4.8。
+
+          [使用说明](https://github.com/ylm1379239710/SignalLab/blob/v1.1.4/README.md)
+          '@
+          gh release create v1.1.4 ./SignalLab-Windows-x64.zip --repo ylm1379239710/SignalLab --target $env:SOURCE_COMMIT --title "SignalLab v1.1.4 · Windows x64" --notes $notes
+          if ($LASTEXITCODE) { throw 'Release creation failed' }
