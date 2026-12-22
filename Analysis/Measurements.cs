@@ -63,8 +63,8 @@ partial class MainForm {
   if(data==null)return;
   status.Text=clock.Placing?"在图中单击可连续添加游标，拖动调整位置。按 Esc 结束放置，保留已添加的游标。":
    (data.TimeNote==""?"":data.TimeNote+"   ·   ")+Path.GetFileName(project==null?path:project.File)+"   ·   "+data.T.Length.ToString("N0")+" 行   ·   "+(data.Y.Count-1)+" 个信号"+
-    (data.ByRow||data.T.Length<2?"":"   ·   平均 "+((data.T.Length-1)/(data.T.Last()-data.T[0])).ToString("G5")+" Hz")+
-    (data.TimeNote!=""?"":focusMode?"       F11 或 Esc 退出专注模式":data.Mapping!=null?"       单击播放栏时间切换横轴显示":"       Shift + 单击放游标     双击 Y 轴改样式");
+    (data.ByRow||data.SamplePeriod>0||data.T.Length<2?"":"   ·   平均 "+((data.T.Length-1)/(data.T.Last()-data.T[0])).ToString("G5")+" Hz")+
+    (data.EstimatedTimes>0||data.FallbackTime!=null?"":focusMode?"       F11 或 Esc 退出专注模式":data.Mapping!=null?"       单击播放栏时间切换横轴显示":"       Shift + 单击放游标     双击 Y 轴改样式");
  }
  void TogglePins(){
   Need();StopPlay();clock.Placing=!clock.Placing;clock.NotifyPins();ShowHints();

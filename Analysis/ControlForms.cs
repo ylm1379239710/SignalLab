@@ -83,7 +83,7 @@ partial class Processing {
   var p=new System.Collections.Generic.List<TextBox>();
   int points=Math.Min(source.T.Length,5);
   string hz=unit=="秒"?"Hz":"周期 / 点";
-  double nominal=source.T.Length>1?(source.T.Length-1)/(source.T.Last()-source.T[0]):1;
+  double nominal=source.SamplePeriod>0?1/source.SamplePeriod:source.T.Length>1?(source.T.Length-1)/(source.T.Last()-source.T[0]):1;
   double cutoff=unit=="秒"?Math.Min(1,nominal/10):.1;
   switch(id){
    case "移动平均":case "移动中值":case "滑动 RMS":p.Add(Numeric("窗口点数",points,"点"));break;
@@ -99,7 +99,7 @@ partial class Processing {
     select.SelectedIndexChanged+=(o,e)=>{if(select.SelectedIndex<2)period.Text=select.SelectedIndex==0?"360":Data.Num(Math.PI*2);};break;
    }
   }
-  if(id.EndsWith("滤波"))Note("平均采样频率 "+nominal.ToString("G5")+" "+hz+"。建议截止频率低于其一半。");
+  if(id.EndsWith("滤波"))Note((source.SamplePeriod>0?"识别采样频率约 ":"平均采样频率 ")+nominal.ToString("G5")+" "+hz+"。建议截止频率低于其一半。");
   compare.Checked=id!="求导"&&id!="积分";
   build=()=>{
    double[] values=p.Select(c=>ReadNumber(c.Text)).ToArray();

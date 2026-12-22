@@ -77,6 +77,7 @@ sealed class ClockGuess {
 }
 sealed class CalendarReader {
  readonly CalendarMapping spec;
+ readonly int[] components;
  readonly int stamp,date,year,month,day,clock,hour,minute,second,fraction;
  static readonly CultureInfo Invariant=CultureInfo.InvariantCulture;
  static readonly Regex DatePattern=new Regex(@"^(\d{1,4})[-./年](\d{1,2})[-./月](\d{1,4})日?$",RegexOptions.Compiled);
@@ -95,6 +96,7 @@ sealed class CalendarReader {
    if(at<0)throw new Exception("时间列缺失「"+column+"」。");
    return at;
   };
+  components=fields.Select(index).ToArray();
   stamp=index(spec.Stamp);date=index(spec.Date);year=index(spec.Year);month=index(spec.Month);day=index(spec.Day);
   clock=index(spec.Clock);hour=index(spec.Hour);minute=index(spec.Minute);second=index(spec.Second);fraction=index(spec.Fraction);
   if(stamp<0&&clock<0&&Math.Min(hour,Math.Min(minute,second))<0)throw new Exception("时间列需要时、分、秒。");
@@ -179,11 +181,11 @@ sealed class CalendarReader {
    value+=days;
   }
   if(spec.HasDate&&(value<0||value>=315537897600m))throw new FormatException("日期超出支持范围");
-  if(samples>0&&value<previous)throw new FormatException("时间倒退，请检查日期或文件顺序");
   if(samples==0)Origin=value;
   samples++;previous=value;return value;
  }
  public double Read(string[] row,long line){
+  if(samples>0)foreach(int index in components)if(string.IsNullOrWhiteSpace(row[index]))return double.NaN;
   try{return (double)(Parse(row)-Origin);}
   catch(FormatException e){throw new Exception("时间列第 "+line+" 行错误，"+e.Message+"。");}
  }
@@ -204,14 +206,66 @@ partial class Data {
  internal string InputTime{get{return FallbackTime??Time;}}
  internal bool InputByRow{get{return ByRow&&FallbackTime==null;}}
  internal int EstimatedTimes;
+ internal double SamplePeriod;
+ internal static string PeriodLabel(double period){
+  return "采样周期约 "+period.ToString("G5")+" s（"+(1/period).ToString("G5")+" Hz）";
+ }
  internal string TimeNote{
   get{
    if(FallbackTime!=null)return "时间间隔无法分辨，已按样本序号计算";
-   return EstimatedTimes==0?"":"已保留全部记录，自动估算 "+EstimatedTimes.ToString("N0")+" 个重复时刻";
+   string period=SamplePeriod>0?PeriodLabel(SamplePeriod):"";
+   return EstimatedTimes==0?period:period+(period==""?"":"  ·  ")+"已估算 "+EstimatedTimes.ToString("N0")+" 个时刻";
   }
  }
- // Keep each distinct timestamp fixed. Only the final run needs the previous interval.
- internal void ResolveTies(){
+ // Repeated clock readings represent a group of samples between two distinct timestamps.
+ internal static double DetectPeriod(double[] times){
+  if(times.Length<3)return 0;
+  var steps=new double[Math.Min(times.Length-1,4096)];
+  int count=0;
+  var random=new Random(17);
+  for(int first=0,next;first<times.Length-1;first=next){
+   next=first+1;
+   while(next<times.Length&&times[next]==times[first])next++;
+   if(next==times.Length)break;
+   double dt=(times[next]-times[first])/(next-first);
+   if(!(dt>0)||!Ok(dt))continue;
+   // Reservoir sampling bounds the cost of sorting long recordings.
+   int slot=count<steps.Length?count:random.Next(count+1);
+   if(slot<steps.Length)steps[slot]=dt;
+   count++;
+  }
+  int n=Math.Min(count,steps.Length);
+  if(n<2)return 0;
+  Array.Sort(steps,0,n);
+  double median=steps[n/2];
+  int matches=0;
+  for(int i=0;i<n;i++)if(Math.Abs(steps[i]-median)<=median*.05)matches++;
+  return matches*5>=n*3&&Ok(1/median)?median:0;
+ }
+ internal void PrepareTimeline(Dictionary<int,long> issues){
+  SamplePeriod=DetectPeriod(T);
+  if(SamplePeriod>0&&issues.Count>0){
+   for(int i=1;i<T.Length-1;i++){
+    double left=T[i-1],right=T[i+1];
+    if(T[i]>=left&&T[i]<=right)continue;
+    // Both neighbours must agree on exactly one missing sample. Leave genuine gaps intact.
+    double span=right-left;
+    if(!Ok(span)||Math.Abs(span-2*SamplePeriod)>SamplePeriod*.1)continue;
+    double middle=left+span/2;
+    if(middle<=left||middle>=right)continue;
+    T[i]=middle;
+    EstimatedTimes++;
+   }
+  }
+  foreach(var issue in issues){
+   int i=issue.Key;
+   if(!Ok(T[i]))throw new Exception("时间列第 "+issue.Value+" 行为空或不是有效数值，无法推断时间。");
+   if(i>0&&T[i]<T[i-1])throw new Exception("时间列第 "+issue.Value+" 行时间倒退，早于上一条时间。请检查日期或文件顺序。");
+  }
+  ResolveTies();
+ }
+ // Keep the measured anchors and avoid spreading duplicate frames across a recording pause.
+ void ResolveTies(){
   double step=0;
   for(int i=1;i<T.Length;i++){
    if(T[i]>T[i-1]){step=T[i]-T[i-1];continue;}
@@ -219,13 +273,14 @@ partial class Data {
    double start=T[first];
    while(i<T.Length&&T[i]==start)i++;
    if(i<T.Length)step=(T[i]-start)/(i-first);
+   if(SamplePeriod>0&&(i==T.Length||T[i]-start>(i-first+.5)*SamplePeriod))step=SamplePeriod;
    for(int j=first+1;j<i;j++){
     double value=start+step*(j-first);
     if(!Ok(value)||value<=T[j-1]||i<T.Length&&value>=T[i]||
        Mapping!=null&&Mapping.HasDate&&(value>=315537897600d||decimal.Round(Origin+(decimal)value,9)>=315537897600m)){
      FallbackTime=Time;
      ByRow=true;
-     EstimatedTimes=0;
+     EstimatedTimes=0;SamplePeriod=0;
      return;
     }
     T[j]=value;

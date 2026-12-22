@@ -128,7 +128,7 @@ partial class Data {
      (t.Calendar==null)!=(InputCalendar==null)||InputCalendar!=null&&!InputCalendar.Fields().SequenceEqual(t.Calendar.Fields()))
    throw new InvalidDataException("模板与工程的时间轴不同。若要重新指定时间列，请重新导入源文件。");
   var copy=new Data{Time=Time,T=T,ByRow=ByRow,Origin=Origin,Utc=Utc,InputScale=InputScale,InputCalendar=InputCalendar,Table=Table,
-   EstimatedTimes=EstimatedTimes,FallbackTime=FallbackTime};
+   EstimatedTimes=EstimatedTimes,FallbackTime=FallbackTime,SamplePeriod=SamplePeriod};
   if(InputCalendar!=null){
    var json=SavedWorkspace.Serializer();
    copy.InputCalendar=json.Deserialize<CalendarMapping>(json.Serialize(InputCalendar));copy.InputCalendar.ShowClock=t.Calendar.ShowClock;

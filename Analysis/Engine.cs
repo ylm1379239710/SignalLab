@@ -117,7 +117,7 @@ partial class Data {
  }
  static bool MatchesClock(double[] seconds,List<double> relative){
   for(int i=0;i<seconds.Length;i++)
-   if(!Ok(seconds[i])||i>0&&seconds[i]<=seconds[i-1]||Math.Abs(seconds[i]-relative[i])>0.5e-9)return false;
+   if(!Ok(relative[i])||!Ok(seconds[i])||i>0&&seconds[i]<=seconds[i-1]||Math.Abs(seconds[i]-relative[i])>0.5e-9)return false;
   return true;
  }
  public static Data Load(string path,string time=null,double scale=1,bool byRow=false,CalendarMapping calendar=null,TableOptions options=null){
@@ -138,28 +138,29 @@ partial class Data {
    var reader=calendar==null?null:new CalendarReader(calendar,h);
    var skip=reader!=null&&!calendar.KeepComponents?new HashSet<string>(calendar.Fields()):new HashSet<string>();
    int timeIndex=reader==null&&!byRow?Array.IndexOf(h,time):-1;
+   var issues=new Dictionary<int,long>();
    double previous=double.NegativeInfinity;
    var relative=new List<double>();
    var cols=h.Select(x=>skip.Contains(x)?null:new List<double>()).ToArray();
    var values=new double[h.Length];
    bool fast=false;int count=0;
    do{
-    if(reader!=null)relative.Add(reader.Read(row,n));
+    double moment=reader==null?0:reader.Read(row,n);
+    if(reader!=null)relative.Add(moment);
     for(int j=0;j<h.Length;j++){
      if(cols[j]==null)continue;
      double x=values[j];
      if(!fast&&(!double.TryParse(row[j],NumberStyles.Float,CultureInfo.InvariantCulture,out x)||!Ok(x)))x=double.NaN;
-     if(j==timeIndex){
-      double moment=x*scale;
-      if(!Ok(moment)||moment<previous){
-       string cause=!Ok(moment)?"为空或不是有效数值":"早于上一条时间";
-       throw new Exception("时间列「"+time+"」第 "+n+" 行"+cause+"。");
-      }
-      previous=moment;
-     }
+     if(j==timeIndex)moment=x*scale;
      cols[j].Add(x);
     }
-    if(progress!=null&&(++count&8191)==0)progress(count);
+    if(!Ok(moment)||moment<previous){
+     if(count==0||double.IsInfinity(moment))throw new Exception("时间列第 "+n+" 行不是有效数值。");
+     issues.Add(count,n);
+    }
+    previous=moment;
+    count++;
+    if(progress!=null&&(count&8191)==0)progress(count);
     n=p.LineNumber;
     fast=reader==null&&p.TryNumbers(values);
     if(!fast)row=p.ReadFields();
@@ -181,7 +182,7 @@ partial class Data {
    if(!byRow){
     d.T=d.Get(d.Time);
     if(scale!=1&&reader==null)for(int i=0;i<d.T.Length;i++)d.T[i]*=scale;
-    d.ResolveTies();
+    d.PrepareTimeline(issues);
     if(d.ByRow){
      if(reader!=null)d.Y.Remove(d.Time);
      else d.Y[d.Time]=cols[timeIndex].ToArray();

@@ -42,7 +42,7 @@ sealed partial class TimeImport:SignalLabForm {
  readonly DataGridView sourcePreview=new DataGridView{Dock=DockStyle.Fill,ReadOnly=true,AllowUserToAddRows=false,AllowUserToDeleteRows=false};
  readonly List<long> lineNumbers=new List<long>();
  TableOptions table;
- bool ready;
+ bool ready,sampleComplete;
  readonly List<string[]> rows=new List<string[]>();
  readonly ComboBox type=Choice("单列数值时间","年月日时分秒 · 六列","日期时间 · 单列","日期 + 时刻 · 两列",
   "日期 + 时分秒 · 四列","年月日 + 时刻 · 四列","时分秒 · 三列","时刻 · 单列","使用样本序号");
@@ -147,6 +147,7 @@ sealed partial class TimeImport:SignalLabForm {
      var r=p.ReadFields();if(r==null)break;
      rows.Add(r);lineNumbers.Add(line);
     }
+    sampleComplete=p.EndOfData;
     if(rows.Count==0)throw new InvalidDataException("表头后没有数据行。");
     if(fields.Length==1&&!rows.Any(row=>{
      double x;return double.TryParse(row[0],System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out x);
@@ -241,26 +242,35 @@ sealed partial class TimeImport:SignalLabForm {
   try{
    var m=Mapping();var reader=m==null?null:new CalendarReader(m,fields);
    int[] selected=m==null?new[]{number.SelectedIndex}:m.Fields().Select(key=>Array.IndexOf(fields,key)).ToArray();
-   double prev=0,origin=0;bool repeats=false;
+   var times=new double[rows.Count];var issues=new Dictionary<int,long>();bool repeats=false;
    for(int i=0;i<rows.Count;i++){
     var r=rows[i];double value=i;
     if(m!=null)value=reader.Read(r,lineNumbers[i]);
     else if(mode==0){
      if(!double.TryParse(r[number.SelectedIndex],System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out value)||
-        !Data.Ok(value*=scales[unit.SelectedIndex]))throw new Exception("第 "+lineNumbers[i]+" 行不是有效的数值时间。");
+        !Data.Ok(value*=scales[unit.SelectedIndex]))value=double.NaN;
     }
-    if(i==0)origin=value;
-    else if(value<prev)throw new Exception("第 "+lineNumbers[i]+" 行时间倒退。请检查格式和单位。");
-    else if(value==prev)repeats=true;
+    if(i==0&&!Data.Ok(value))throw new Exception("第 "+lineNumbers[i]+" 行不是有效的时间。");
+    times[i]=value;
+    if(!Data.Ok(value)||i>0&&value<times[i-1])issues.Add(i,lineNumbers[i]);
+    else if(i>0&&value==times[i-1])repeats=true;
     string raw=mode==8?"—":string.Join(" ",selected.Select(j=>r[j]));
-    string parsed=m==null?Data.Num(value):CalendarReader.Display(reader.Origin+(decimal)value,m.HasDate,reader.Utc);
-    preview.Rows.Add(raw,parsed,(value-origin).ToString("G12"));prev=value;
+    string parsed=!Data.Ok(value)?"—":m==null?Data.Num(value):CalendarReader.Display(reader.Origin+(decimal)value,m.HasDate,reader.Utc);
+    preview.Rows.Add(raw,parsed,Data.Ok(value)?(value-times[0]).ToString("G12"):"—");
+   }
+   var sample=new Data{T=times};
+   if(mode!=8){
+    if(sampleComplete)sample.PrepareTimeline(issues);
+    else sample.SamplePeriod=Data.DetectPeriod(times);
    }
    message.ForeColor=SignalLabStyle.Teal;
    message.Text=m==null?"导入时将检查所有行。":(reader.Utc?"时区已统一为 UTC。":"")+"首个采样点为 0 秒，按真实时间差计算。采集时刻保留在数据表与 CSV 中。";
    if(mode==8)message.Text="将按行号排列数据，原数值列会保留。时间间隔按 1 个样本计算。";
-   else if(repeats)message.Text="预览显示原始时间。导入时自动展开重复时刻，保留全部记录。若全表时间相同，将按样本序号计算。";
+   else if(issues.Count>0||repeats)message.Text="预览显示原始时间。导入时按全表核对，自动展开重复时刻并修复可确认的孤立异常。";
+   else if(sample.SamplePeriod>0)message.Text="导入时会根据完整数据重新识别采样周期。";
    else if(source.IsPaste)message.Text="请核对 Excel 复制出的数值和时间精度。导入时会检查所有行。";
+   if(sample.SamplePeriod>0)message.Text="预览"+Data.PeriodLabel(sample.SamplePeriod)+"。"+message.Text;
+   else if(sample.ByRow)message.Text="重复时刻的间隔无法分辨，将按样本序号计算。";
    apply.Enabled=true;
   }catch(Exception e){Problem(e.Message,true);apply.Enabled=false;}
  }

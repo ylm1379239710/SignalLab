@@ -83,9 +83,9 @@ partial class MainForm:SignalLabForm {
   enlarged=null;hideFormula();
   name.Clear();expr.Clear();RefreshLists();
   if(!prepared&&columns.Items.Count>0)AddView(Signals().Take(2).ToArray(),null);
-  if(d.TimeNote!="")ShowHints();
-  else if(string.Equals(Path.GetExtension(file),".txt",StringComparison.OrdinalIgnoreCase))
-   status.Text=Path.GetFileName(file)+"  ·  "+d.TableDescription+"  ·  "+d.T.Length.ToString("N0")+" 行  ·  "+(d.Y.Count-1)+" 个信号";
+  if(string.Equals(Path.GetExtension(file),".txt",StringComparison.OrdinalIgnoreCase))
+   status.Text=(d.TimeNote==""?"":d.TimeNote+"   ·   ")+Path.GetFileName(file)+"  ·  "+d.TableDescription+"  ·  "+d.T.Length.ToString("N0")+" 行  ·  "+(d.Y.Count-1)+" 个信号";
+  else if(d.TimeNote!="")ShowHints();
   return true;
  }
  void RefreshLists(){
