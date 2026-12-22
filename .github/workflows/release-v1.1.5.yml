@@ -1,0 +1,61 @@
+name: Publish SignalLab v1.1.5
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-v1.1.5.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  windows-x64:
+    if: github.repository == 'ylm1379239710/SignalLab' && github.event.before == 'ba23b21e2e58df167e2a75e0137061ba044caeb5'
+    runs-on: windows-2022
+    timeout-minutes: 10
+    env:
+      SOURCE_COMMIT: '82ffac8f73106f292f2291c715fa4745bc6cd383'
+    steps:
+      - name: Build the reviewed v1.1.5 source and verify the portable ZIP
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git init -q
+          git fetch --depth=1 https://github.com/ylm1379239710/SignalLab.git $env:SOURCE_COMMIT
+          if ($LASTEXITCODE) { throw 'Could not fetch the release commit' }
+          git checkout --detach FETCH_HEAD
+          if ($LASTEXITCODE -or (git rev-parse HEAD) -ne $env:SOURCE_COMMIT) { throw 'Wrong release commit' }
+          ./Analysis/build.ps1
+          python ./Analysis/package-signallab.py
+          if ($LASTEXITCODE) { throw 'Packaging failed' }
+          $app = Get-Item -LiteralPath ./SignalLab/SignalLab.exe
+          if ($app.VersionInfo.ProductName -ne 'SignalLab' -or $app.VersionInfo.ProductVersion -ne '1.1.5.0') {
+            throw 'Unexpected application version'
+          }
+          Get-FileHash -Algorithm SHA256 ./SignalLab-Windows-x64.zip | Format-List
+      - name: Publish the Windows portable build
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $notes = @'
+          **新导入默认按采集段独立计算。** 时间戳重置后会尝试分段估计采样周期，积分和累计指标在每段重新开始。如需连续累计，可在“高级时间设置”中选择“自动拼接”。旧工程保留已保存的计算结果和时间设置。
+
+          - 按住 `Ctrl` 单击曲线，标注真实采样点的 X、Y 值。标签可拖动、加标题并随图导出。
+          - 默认使用“经典期刊”图表样式和“中文学术”字体，中文用宋体，英文和数字用 Times New Roman。双击 Y 轴可切换字体预设或单独调整。
+          - 从“网格”和“游标”菜单统一样式，保留各条标注的内容与位置。
+          - 改进 EMF 导出兼容性，支持同时保存相同排版的 PNG。旧图需要重新导出。
+
+          **升级**　v1.1.0 至 v1.1.4 用户可先保存工程，再打开“帮助 → 检查更新”。自动更新只替换主程序。首次使用或需要配套说明与示例，请下载下方的 `SignalLab-Windows-x64.zip`，完整解压后双击 `SignalLab.exe`。需要 Windows x64 和 .NET Framework 4.8。
+
+          [使用说明与出图示例](https://github.com/ylm1379239710/SignalLab/blob/v1.1.5/README.md)
+          '@
+          gh release create v1.1.5 ./SignalLab-Windows-x64.zip --repo ylm1379239710/SignalLab --target $env:SOURCE_COMMIT --title "SignalLab v1.1.5 · Windows x64" --notes $notes
+          if ($LASTEXITCODE) { throw 'Release creation failed' }
+          $release = gh api repos/ylm1379239710/SignalLab/releases/latest | ConvertFrom-Json
+          $asset = @($release.assets | Where-Object name -EQ 'SignalLab-Windows-x64.zip')
+          $digest = 'sha256:' + (Get-FileHash ./SignalLab-Windows-x64.zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($release.tag_name -ne 'v1.1.5' -or $asset.Count -ne 1 -or $asset[0].digest -ne $digest) {
+            throw 'Published release or ZIP digest does not match'
+          }
+          Write-Output "Published v1.1.5 $digest"
