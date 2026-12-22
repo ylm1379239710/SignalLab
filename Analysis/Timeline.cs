@@ -8,7 +8,7 @@ using System.Text.RegularExpressions;
 public sealed class TimelineOptions {
  public string Primary,Auxiliary;
  public double AuxScale=1,Period;
- public int Reset; // 0 automatic, 1 independent recordings, 2 explicit intervals in seconds
+ public int Reset=1; // 0 automatic, 1 independent recordings, 2 explicit intervals in seconds
  public double[] Intervals;
  public bool Expand=true,DetectGaps=true,BreakLines=true,KeepRaw=true;
  internal void Validate(CalendarMapping calendar,string time,string[] fields){

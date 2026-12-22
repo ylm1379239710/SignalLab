@@ -4,7 +4,7 @@ using System.Linq;
 using System.Windows.Forms;
 
 partial class FigureDialog {
- readonly ComboBox density=ChoiceBox(),legendSignal=ChoiceBox(),fontList=ChoiceBox(),legendMode=ChoiceBox();
+ readonly ComboBox density=ChoiceBox(),legendSignal=ChoiceBox(),fontList=ChoiceBox(),legendHan=ChoiceBox(),legendMode=ChoiceBox();
  readonly TextBox alias=new TextBox{MaxLength=120};
  readonly NumericUpDown fontSize=new NumericUpDown{Minimum=6,Maximum=28,DecimalPlaces=1,Increment=.5m,Width=74};
  readonly CheckBox heavy=new CheckBox{Text="加粗",AutoSize=true};
@@ -36,8 +36,8 @@ partial class FigureDialog {
   page.Controls.Add(list);
   legendSignal.Items.AddRange(Draft.Columns);
   if(legendSignal.Items.Count>0)legendSignal.SelectedIndex=0;
-  fontList.Items.AddRange(installed.Value);
-  legendMode.Items.AddRange(new[]{"图外上方","图内横排","图内竖排"});
+  FontChoices(fontList,legendHan);
+  legendMode.Items.AddRange(new[]{"自动（期刊图内）","图内横排","图内竖排","图外上方"});
   var hint=Caption("留空恢复原名，不影响公式或 CSV。",275);hint.ForeColor=Color.SlateGray;
   var fontRow=new FlowLayoutPanel{Height=38,Width=279,WrapContents=false,Margin=Padding.Empty};
   fontRow.Controls.AddRange(new Control[]{Caption("字号 (pt)",80),fontSize,heavy,italic});
@@ -49,19 +49,21 @@ partial class FigureDialog {
   var home=ActionButton("图例复位",true,()=>{Draft.Legend.RestorePosition();FillLegend();Queue();});
   actions.Controls.AddRange(new Control[]{home,reset});
   list.Controls.AddRange(new Control[]{Field("原始信号",legendSignal),Field("图例名称",alias),hint,
-   Field("图例字体",fontList),fontRow,Field("图例位置",legendMode),background,single,guide,actions});
+   Field("中文",legendHan),Field("英文/数字",fontList),fontRow,Field("图例位置",legendMode),background,single,guide,actions});
   FillLegend();
   legendSignal.SelectedIndexChanged+=(o,e)=>FillLegend();
   alias.TextChanged+=(o,e)=>{
    if(fillingLegend||SignalKey==null)return;
    Draft.Legend.Rename(SignalKey,alias.Text);Queue();
   };
+  legendHan.SelectedIndexChanged+=(o,e)=>UpdateFont();
   fontList.SelectedIndexChanged+=(o,e)=>UpdateFont();
   fontSize.ValueChanged+=(o,e)=>UpdateFont();heavy.CheckedChanged+=(o,e)=>UpdateFont();italic.CheckedChanged+=(o,e)=>UpdateFont();
   legendMode.SelectedIndexChanged+=(o,e)=>{
    if(fillingLegend)return;
    var style=Draft.Legend;
-   style.Inside=legendMode.SelectedIndex>0;style.Vertical=legendMode.SelectedIndex==2;
+   style.ForceOutside=legendMode.SelectedIndex==3;
+   style.Inside=!style.ForceOutside&&legendMode.SelectedIndex>0;style.Vertical=legendMode.SelectedIndex==2;
    background.Enabled=style.Inside;Queue();
   };
   background.CheckedChanged+=(o,e)=>{if(!fillingLegend){Draft.Legend.White=background.Checked;Queue();}};
@@ -72,16 +74,15 @@ partial class FigureDialog {
   fillingLegend=true;
   var s=Draft.Legend;
   alias.Text=SignalKey==null?"":s.Caption(SignalKey);
-  if(!fontList.Items.Contains(s.Family))fontList.Items.Add(s.Family);
-  fontList.SelectedItem=s.Family;fontSize.Value=(decimal)s.Points;heavy.Checked=s.Bold;italic.Checked=s.Italic;
-  legendMode.SelectedIndex=s.Inside?(s.Vertical?2:1):0;
+  ReadPair(fontList,legendHan,s);fontSize.Value=(decimal)s.Points;heavy.Checked=s.Bold;italic.Checked=s.Italic;
+  legendMode.SelectedIndex=s.Inside?(s.Vertical?2:1):s.ForceOutside?3:0;
   background.Checked=s.White;background.Enabled=s.Inside;single.Checked=s.ShowSingle;
   fillingLegend=false;
  }
  void UpdateFont(){
   if(fillingLegend)return;
   var s=Draft.Legend;
-  s.Family=fontList.Text;s.Points=(double)fontSize.Value;s.Bold=heavy.Checked;s.Italic=italic.Checked;
+  s.Family=fontList.Text;s.ChineseFamily=legendHan.SelectedIndex>0?legendHan.Text:null;s.Points=(double)fontSize.Value;s.Bold=heavy.Checked;s.Italic=italic.Checked;
   if(Draft.Columns.Length==1)single.Checked=true;
   Queue();
  }
@@ -132,7 +133,7 @@ partial class FigureDialog {
   previewPressed=previewMoving=false;preview.Capture=false;preview.Invalidate();
   if(!moved){Queue();return;}
   var area=ImageRect(plotFrame);
-  if(p.Y<area.Top-4)Draft.Legend.Inside=false;
+  if(p.Y<area.Top-4){Draft.Legend.Inside=false;Draft.Legend.ForceOutside=true;}
   else Draft.Legend.Move(area,dragFrame.Size,dragFrame.X,dragFrame.Y);
   FillLegend();DrawPreview();
  }

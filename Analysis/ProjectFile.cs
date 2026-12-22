@@ -27,6 +27,8 @@ static class ProjectFile {
   if(fields!=null){
    var result=new SortedDictionary<string,object>(StringComparer.Ordinal);
    foreach(var item in fields)result.Add(item.Key,InOrder(item.Value));
+   if(fields.ContainsKey("Family")&&fields.ContainsKey("ChineseFamily")&&fields["ChineseFamily"]==null)
+    result.Remove("ChineseFamily");
    return result;
   }
   var array=value as object[];
@@ -42,10 +44,22 @@ static class ProjectFile {
  // Columns are immutable. Their local identities also detect recomputation under the same name.
  public static string Revision(SavedWorkspace s){
   var p=s.Plan;
-  var state=new{p.Calendar,p.Output,p.DeletedSignals,p.Cursors,p.Steps,p.Charts,p.Arrangement,p.Grid,p.Panels,
+  var state=new{p.Calendar,p.Output,p.Shared,p.DeletedSignals,p.Cursors,p.Steps,p.Charts,p.Arrangement,p.Grid,p.Panels,
    s.Columns,s.Phases,s.Removed,s.Positions,s.Deleted,s.Undo,s.Redo,s.OtherRules,s.Limits};
   var json=SavedWorkspace.Serializer();
   var fields=(IDictionary<string,object>)json.DeserializeObject(json.Serialize(state));
+  if(p.Shared==null)fields.Remove("Shared");
+  foreach(IDictionary<string,object> chart in (object[])fields["Charts"]){
+   var legend=chart["Legend"] as IDictionary<string,object>;
+   if(legend!=null&&object.Equals(legend["ForceOutside"],false))legend.Remove("ForceOutside");
+   var notes=chart["Notes"] as object[];
+   if(notes!=null)foreach(IDictionary<string,object> note in notes)if(note["Mark"]==null)note.Remove("Mark");
+  }
+  if(p.Output!=null){
+   var output=(IDictionary<string,object>)fields["Output"];
+   if(p.Output.Theme==0)output.Remove("Theme");
+   if(!p.Output.WithPng)output.Remove("WithPng");
+  }
   if(p.Grid==null)fields.Remove("Grid"); // Keep the saved revision of older projects.
   var ordered=InOrder(fields);
   using(var hash=SHA256.Create())

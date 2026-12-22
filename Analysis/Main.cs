@@ -33,7 +33,14 @@ partial class MainForm:SignalLabForm {
  }
  static Control Wide(Control c,int w){c.Width=w;c.Margin=new Padding(3,6,3,3);return c;}
  static string SaveAs(string file,string ext){
-  using(var dlg=new SaveFileDialog{Filter=ext+"|*."+ext,FileName=file,DefaultExt=ext})return dlg.ShowDialog()==DialogResult.OK?dlg.FileName:null;
+  using(var dlg=new SaveFileDialog{Filter=ext+"|*."+ext,FileName=file+"."+ext,DefaultExt=ext,AddExtension=true}){
+   dlg.FileOk+=(o,e)=>{
+    var suffix=Path.GetExtension(dlg.FileName).ToLowerInvariant();
+    if(suffix=="."+ext||ext=="tif"&&suffix==".tiff"||ext=="jpg"&&suffix==".jpeg")return;
+    e.Cancel=true;MessageBox.Show("请使用 ."+ext+" 扩展名，或返回修改文件格式。",SignalLabInfo.Name);
+   };
+   return dlg.ShowDialog()==DialogResult.OK?dlg.FileName:null;
+  }
  }
  static string[] Open(string filter,bool many=false){
   using(var dlg=new OpenFileDialog{Filter=filter,Multiselect=many})return dlg.ShowDialog()==DialogResult.OK?dlg.FileNames:new string[0];
@@ -192,8 +199,8 @@ partial class MainForm:SignalLabForm {
   if(!ChooseImage(plan,data,chart,range,pins,false))return;
   string f=SaveAs(Plot.Safe(chart.Title+"_"+phase.Text),plan.Output.Format);
   if(f==null)return;
-  Plot.SaveFigure(f,data,chart,range,pins,plan.Output);
-  status.Text="已导出 "+f;
+  string png=Plot.SaveFigure(f,data,chart,range,pins,plan.Output);
+  status.Text="已导出 "+f+(png==null?"":" 和 "+Path.GetFileName(png));
  }
  static string Folder(){
   using(var dlg=new FolderBrowserDialog{Description="选择输出目录，将自动新建子文件夹"}){

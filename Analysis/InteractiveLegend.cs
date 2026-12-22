@@ -19,7 +19,8 @@ partial class Scope {
   headerLegend=insideLegend=null;legendBox=headerBox=RectangleF.Empty;
   if(readHeight>0)return readHeight;
   int heading=ActivateView==null?Math.Min(Width/3,210):0;
-  if(heading>0)Label(g,Chart.Title,Ink,new Rectangle(10,4,heading,titleHeight),TextFormatFlags.Left);
+  if(heading>0)titleHeight=Math.Max(titleHeight,ScreenFace(Chart.Fonts.Title).Height);
+  if(heading>0)Label(g,Chart.Title,Ink,new Rectangle(10,4,heading,titleHeight),TextFormatFlags.Left,Chart.Fonts.Title);
   if(Chart.Legend.Inside&&heading==0)return 10;
   headerLegend=new LegendLayout(g,Chart.Legend,Chart.Columns,g.DpiX,Width-heading-18,Math.Max(20,Height*.27f));
   headerBox=new RectangleF(heading+9,3,headerLegend.Size.Width,headerLegend.Size.Height);
@@ -35,21 +36,18 @@ partial class Scope {
   if(layout==null){legendBox=RectangleF.Empty;return;}
   legendBox=style.Inside?style.Place(legendArea,layout.Size):headerBox;
   if(style.Inside&&style.White)g.FillRectangle(Brushes.White,legendBox);
-  using(var f=style.Face(layout.Pixels))
-  using(var fmt=new StringFormat(StringFormat.GenericTypographic){LineAlignment=StringAlignment.Center,FormatFlags=StringFormatFlags.NoWrap}){
-   foreach(var entry in layout.Entries){
-    var r=entry.Rect;r.Offset(legendBox.Location);
-    legend[Rectangle.Ceiling(r)]=entry.Key;
-    bool hidden=Chart.Hidden.Contains(entry.Key);
-    var stroke=Chart.Curve(entry.Key);
-    Color color=hidden?Color.Silver:stroke.Color;
-    float w=stroke.Pixels(g.DpiX),y=r.Top+r.Height/2;
-    if(Chart.Dots){
-     using(var brush=new SolidBrush(color))g.FillEllipse(brush,r.Left+layout.Swatch/2-w,y-w,2*w,2*w);
-    }else using(var pen=Plot.SeriesPen(color,w,stroke.Pattern))g.DrawLine(pen,r.Left,y,r.Left+layout.Swatch,y);
-    using(var ink=new SolidBrush(hidden?Color.Silver:Plot.AxisInk))
-     g.DrawString(entry.Text,f,ink,r.Left+layout.Swatch+layout.Gap,y,fmt);
-   }
+  foreach(var entry in layout.Entries){
+   var r=entry.Rect;r.Offset(legendBox.Location);
+   legend[Rectangle.Ceiling(r)]=entry.Key;
+   bool hidden=Chart.Hidden.Contains(entry.Key);
+   var stroke=Chart.Curve(entry.Key);
+   Color color=hidden?Color.Silver:stroke.Color;
+   float w=stroke.Pixels(g.DpiX),y=r.Top+r.Height/2;
+   if(Chart.Dots){
+    using(var brush=new SolidBrush(color))g.FillEllipse(brush,r.Left+layout.Swatch/2-w,y-w,2*w,2*w);
+   }else using(var pen=Plot.SeriesPen(color,w,stroke.Pattern))g.DrawLine(pen,r.Left,y,r.Left+layout.Swatch,y);
+   using(var ink=new SolidBrush(hidden?Color.Silver:Plot.AxisInk))
+    style.DrawAt(g,entry.Text,ink,layout.Pixels,r.Left+layout.Swatch+layout.Gap,y,-1);
   }
  }
  string LegendKey(Point p){
@@ -94,7 +92,7 @@ partial class Scope {
  void FinishLegend(Point p){
   legendPressed=false;Capture=false;
   if(legendDragging){
-   if(p.Y<box.Top-5){Chart.Legend.Inside=false;RefreshLayer();}
+   if(p.Y<box.Top-5){Chart.Legend.Inside=false;Chart.Legend.ForceOutside=true;RefreshLayer();}
    else Invalidate();
   }else if(pressedKey!=null&&NearStart(p)){
    if(!Chart.Hidden.Remove(pressedKey))Chart.Hidden.Add(pressedKey);

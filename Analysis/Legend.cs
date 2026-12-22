@@ -6,9 +6,9 @@ using System.Linq;
 // Legend text is a presentation setting. Signal keys remain unchanged.
 public class LegendStyle:ChartFont {
  public Dictionary<string,string> Names=new Dictionary<string,string>();
- public bool Inside,Vertical,White=true,ShowSingle;
+ public bool Inside,Vertical,White=true,ShowSingle,ForceOutside;
  public double X=.97,Y=.04;
- internal void RestorePosition(){Inside=Vertical=false;X=.97;Y=.04;}
+ internal void RestorePosition(){Inside=Vertical=ForceOutside=false;X=.97;Y=.04;}
  internal string Caption(string key){
   string name;
   return Names.TryGetValue(key,out name)&&!string.IsNullOrWhiteSpace(name)?name:key;
@@ -33,7 +33,7 @@ public class LegendStyle:ChartFont {
   // Relative positions use the available travel, so edge alignment survives resizing.
   X=Limit((left-area.Left)/Math.Max(1,area.Width-size.Width));
   Y=Limit((top-area.Top)/Math.Max(1,area.Height-size.Height));
-  Inside=true;
+  Inside=true;ForceOutside=false;
  }
 
 }
@@ -55,16 +55,16 @@ sealed class LegendLayout {
  internal readonly List<Item> Entries=new List<Item>();
  internal readonly SizeF Size;
  internal readonly float Pixels,Swatch,Gap;
- internal LegendLayout(Graphics g,LegendStyle style,string[] keys,float dpi,float maxWidth,float maxHeight){
+ internal LegendLayout(Graphics g,LegendStyle style,string[] keys,float dpi,float maxWidth,float maxHeight,bool paper=false){
   float pixels=(float)style.Points*dpi/72;
-  float sample=pixels*2.1f,gap=pixels*.48f,space=pixels*.9f,pad=pixels*.32f;
+  float sample=pixels*2.1f,gap=pixels*.48f,space=pixels*(paper?1.45f:.9f),pad=pixels*.32f;
   maxWidth=Math.Max(10,maxWidth);maxHeight=Math.Max(10,maxHeight);
   float x=pad,y=pad,width=0;
   using(var f=style.Face(pixels)){
    float rowHeight=Math.Max(pixels*1.4f,f.GetHeight(g)+pixels*.1f);
    foreach(var key in keys){
     string label=style.Caption(key);
-    float w=sample+gap+g.MeasureString(label,f).Width+pixels*.1f;
+    float w=sample+gap+style.Measure(g,label,pixels)+pixels*.1f;
     if(x>pad&&(style.Inside&&style.Vertical||x+w+pad>maxWidth)){x=pad;y+=rowHeight;}
     Entries.Add(new Item{Key=key,Text=label,Rect=new RectangleF(x,y,w,rowHeight)});
     width=Math.Max(width,x+w+pad);

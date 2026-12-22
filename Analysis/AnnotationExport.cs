@@ -42,6 +42,8 @@ partial class Plot {
     int i=pin.Index;
     if(i<range.Start||i>range.End||!Data.Ok(axis[i]))continue;
     if(xy&&!keys.Any(k=>Data.Ok(data.Get(k)[i])))continue;
+    if(settings.Theme==1||settings.Theme!=2&&!pin.Style.Ink.HasValue)
+     pin.Style.Ink=Color.FromArgb(83,99,116).ToArgb();
     float x=PX(axis[i]);
     string text=chart.CaptionOnly||pin.HideName?pin.Caption:pin.TagText;
     if(!chart.CaptionOnly&&!pin.HideTime){
@@ -71,7 +73,7 @@ partial class Plot {
    foreach(var label in labels){
     var style=label.Pin.Style;
     Line(label.X,top,label.X,bottom,label.Pin.Color,style.Pixels(300),style.Pattern);
-    if(label.Y<0&&label.Text.Length>0)Dot(new PointF(label.X,top),label.Pin.Color,5);
+    if(!Journal&&label.Y<0&&label.Text.Length>0)Dot(new PointF(label.X,top),label.Pin.Color,5);
    }
    if(xml!=null)xml.WriteEndElement();
   }
@@ -88,11 +90,14 @@ partial class Plot {
    var notes=new Dictionary<PlotNote,PlotNote.Layout>();
    var area=RectangleF.FromLTRB(left+4,top+4,right-4,bottom-4);
    bool timed=string.IsNullOrEmpty(chart.X);
-   if(!chart.OmitNotes)foreach(var n in chart.Notes){
-    if(!n.Visible(chart.X,timed?data.T[range.Start]:x0,timed?data.T[range.End]:x1,y0/factor,y1/factor))continue;
+   if(!chart.OmitNotes)foreach(var original in chart.Notes){
+    var n=original.Resolve(data,chart,data.T[range.Start],data.T[range.End],offset);
+    if(n==null||!n.Visible(chart.X,timed?data.T[range.Start]:x0,timed?data.T[range.End]:x1,y0/factor,y1/factor))continue;
     float size=n.Pixels(300);
     double y=n.PositionY(y0/factor,y1/factor);
-    var layout=new PlotNote.Layout(n,area,PX(n.X),PY(y*factor),size,s=>n.Measure(g,s,size));
+    var layout=new PlotNote.Layout(n,area,PX(n.X),PY(y*factor),size,s=>n.Measure(g,s,size),occupied,
+     rect=>timed&&labels.Any(p=>p.X>=rect.Left&&p.X<=rect.Right)||
+      PlotNote.CurveHits(rect,data,keys,axis,range.Start,range.End,PX,v=>PY(v*factor),1)>0);
     notes[n]=layout;occupied.Add(layout.Bounds);
    }
    if(labels.Count>0){
@@ -126,6 +131,20 @@ partial class Plot {
    foreach(var entry in notes){
     var n=entry.Key;var layout=entry.Value;
     var r=layout.Bounds;
+    if(n.Mark!=null){
+     var a=layout.Anchor;
+     float stroke=Math.Max(.9f,layout.Size*.045f);
+     if(layout.HasLeader)Line(a.X,a.Y,layout.Leader.X,layout.Leader.Y,SampleMark.Border,stroke);
+     if(n.White){
+      WhiteBox(r);
+      Path(new[]{new PointF(r.Left,r.Top),new PointF(r.Right,r.Top),new PointF(r.Right,r.Bottom),
+       new PointF(r.Left,r.Bottom),new PointF(r.Left,r.Top)},SampleMark.Border,stroke,0);
+     }
+     Dot(a,Color.White,layout.Size*.27f);Dot(a,SampleMark.PointInk,layout.Size*.205f);
+     layout.TipText(Color.FromArgb(n.Ink),(text,x,y,ink)=>
+      Text(text,x,y,layout.Size,r.Right-x,-1,false,n.Bold,ink,n));
+     continue;
+    }
     if(n.White)WhiteBox(r);
     float cy=r.Top+(r.Height-(layout.Lines.Length-1)*layout.Step)/2;
     foreach(string line in layout.Lines){

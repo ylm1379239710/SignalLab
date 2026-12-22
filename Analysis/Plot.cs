@@ -39,7 +39,7 @@ partial class Plot {
    if(!AxisTicks.Densities.Contains(p.GridDivisions))p.GridDivisions=1;
    if(p.PinLabels==null)p.PinLabels=new Dictionary<string,PinLabelPosition>();
    if(p.Notes==null)p.Notes=new List<PlotNote>();
-   p.Notes.RemoveAll(n=>n==null||string.IsNullOrWhiteSpace(n.Text)||!Data.Ok(n.X)||!Data.Ok(n.Y));
+   p.Notes.RemoveAll(n=>n==null||(n.Mark==null?string.IsNullOrWhiteSpace(n.Text):string.IsNullOrEmpty(n.Mark.Signal)||!Data.Ok(n.Mark.Time))||!Data.Ok(n.X)||!Data.Ok(n.Y));
    foreach(var note in p.Notes)note.Use(note);
    Units.Factor(p.YFromUnit,p.YUnit);
    if(!string.IsNullOrEmpty(p.X))d.Get(p.X);

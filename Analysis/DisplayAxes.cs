@@ -19,14 +19,14 @@ partial class Scope {
   if(height<15){box=Rectangle.Empty;return;}
   double low=y0*factor,high=y1*factor;
   var yTicks=new AxisTicks(low,high,Math.Max(2,Math.Min(8,height/Math.Max(26,ytFont.Height*2))));
-  int textWidth=(int)Math.Ceiling(yTicks.Labels.Select(t=>g.MeasureString(t,ytFont).Width).DefaultIfEmpty(20).Max());
+  int textWidth=(int)Math.Ceiling(yTicks.Labels.Select(t=>Chart.Fonts.YTicks.Measure(g,t,ytFont.Size)).DefaultIfEmpty(20).Max());
   int left=Math.Min(Width/3,Math.Max(54,yFont.Height+20+textWidth));
   double offset=!XY&&D.Mapping==null&&!D.ByRow&&Math.Abs(x0)>1e6?D.T[Clock.Span.Start]:0;
   int right=Width-26;
   AxisTicks xTicks=null;
   for(int n=Math.Max(2,Math.Min(8,(right-left)/63));n>=1;n--){
    xTicks=new AxisTicks(x0,x1,n,offset,XY?null:D);
-   int widest=(int)Math.Ceiling(xTicks.Labels.Select(t=>g.MeasureString(t,xtFont).Width).DefaultIfEmpty(20).Max());
+   int widest=(int)Math.Ceiling(xTicks.Labels.Select(t=>Chart.Fonts.XTicks.Measure(g,t,xtFont.Size)).DefaultIfEmpty(20).Max());
    right=Width-Math.Max(23,widest/2+6);
    if(xTicks.Values.Count<2||xTicks.Step/(x1-x0)*(right-left)>widest+7)break;
   }
@@ -45,20 +45,20 @@ partial class Scope {
     int px=(int)Math.Round(PX(xTicks.Values[i]));
     g.DrawLine(axisPen,px,bottom,px,bottom+4);
     int half=Math.Min(px,Width-px);
-    Label(g,xTicks.Labels[i],ink,new Rectangle(px-half,bottom+4,half*2,xtFont.Height+2),TextFormatFlags.HorizontalCenter,xtFont);
+    Label(g,xTicks.Labels[i],ink,new Rectangle(px-half,bottom+4,half*2,xtFont.Height+2),TextFormatFlags.HorizontalCenter,Chart.Fonts.XTicks);
    }
    for(int i=0;i<yTicks.Values.Count;i++){
     int py=(int)Math.Round(PY(yTicks.Values[i]/factor));
     g.DrawLine(axisPen,left-4,py,left,py);
-    Label(g,yTicks.Labels[i],ink,new Rectangle(yFont.Height+3,py-ytFont.Height/2-1,Math.Max(2,left-yFont.Height-10),ytFont.Height+2),TextFormatFlags.Right,ytFont);
+    Label(g,yTicks.Labels[i],ink,new Rectangle(yFont.Height+3,py-ytFont.Height/2-1,Math.Max(2,left-yFont.Height-10),ytFont.Height+2),TextFormatFlags.Right,Chart.Fonts.YTicks);
    }
   }
   string caption=Chart.YCaption+yTicks.Suffix;
   int room=height+8;
-  if(g.MeasureString(caption,yFont).Width>room&&!string.IsNullOrWhiteSpace(Chart.YUnit))caption=Chart.YUnit+yTicks.Suffix;
+  if(Chart.Fonts.YTitle.Measure(g,caption,yFont.Size)>room&&!string.IsNullOrWhiteSpace(Chart.YUnit))caption=Chart.YUnit+yTicks.Suffix;
   var state=g.Save();g.TranslateTransform(yFont.Height/2+3,top+height/2);g.RotateTransform(-90);
-  Label(g,caption,ink,new Rectangle(-room/2,-yFont.Height/2-1,room,yFont.Height+2),TextFormatFlags.HorizontalCenter,yFont);
+  Label(g,caption,ink,new Rectangle(-room/2,-yFont.Height/2-1,room,yFont.Height+2),TextFormatFlags.HorizontalCenter,Chart.Fonts.YTitle);
   g.Restore(state);
-  Label(g,Chart.XCaption(D,offset!=0)+xTicks.Suffix,ink,new Rectangle(left,bottom+xtFont.Height+(compact?5:8),box.Width,xFont.Height+2),TextFormatFlags.HorizontalCenter,xFont);
+  Label(g,Chart.XCaption(D,offset!=0)+xTicks.Suffix,ink,new Rectangle(left,bottom+xtFont.Height+(compact?5:8),box.Width,xFont.Height+2),TextFormatFlags.HorizontalCenter,Chart.Fonts.XTitle);
  }
 }

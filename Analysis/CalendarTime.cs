@@ -226,13 +226,17 @@ partial class Data {
  // Keep short dropouts on the measured time base. Never interpolate across a long interruption.
  bool LongGap(double delta){return delta>=SamplePeriod*(10-1e-6);}
  internal void MeasureGaps(){
-  if(SamplePeriod>0&&Timing.DetectGaps)for(int i=1;i<T.Length;i++){
-   double delta=T[i]-T[i-1];
-   if(!LongGap(delta))continue;
-   if(Breaks==null)Breaks=new bool[T.Length];
-   Breaks[i]=true;
-   GapCount++;
-   if(delta>LargestGap){LargestGap=delta;LargestGapAt=i;}
+  if(SamplePeriod>0&&Timing.DetectGaps)for(int segment=0;segment<=Restarts;segment++){
+   int start=segment==0?0:RestartRows[segment-1],end=segment<Restarts?RestartRows[segment]:T.Length;
+   double period=RecordingPeriod(start,end);
+   for(int i=Math.Max(1,start);i<end;i++){
+    double delta=T[i]-T[i-1];
+    if(delta<period*(10-1e-6))continue;
+    if(Breaks==null)Breaks=new bool[T.Length];
+    Breaks[i]=true;
+    GapCount++;
+    if(delta>LargestGap){LargestGap=delta;LargestGapAt=i;}
+   }
   }
   if(Restarts==0)return;
   if(Breaks==null)Breaks=new bool[T.Length];
@@ -266,15 +270,16 @@ partial class Data {
   }
  }
  // Repeated clock readings represent a group of samples between two distinct timestamps.
- internal static double DetectPeriod(double[] times,bool distinct=false){
-  if(times.Length<3)return 0;
-  var steps=new double[Math.Min(times.Length-1,4096)];
+ internal static double DetectPeriod(double[] times,bool distinct=false,int start=0,int end=-1){
+  if(end<0)end=times.Length;
+  if(end-start<3)return 0;
+  var steps=new double[Math.Min(end-start-1,4096)];
   int count=0;
   var random=new Random(17);
-  for(int first=0,next;first<times.Length-1;first=next){
+  for(int first=start,next;first<end-1;first=next){
    next=first+1;
-   while(next<times.Length&&times[next]==times[first])next++;
-   if(next==times.Length)break;
+   while(next<end&&times[next]==times[first])next++;
+   if(next==end)break;
    double dt=(times[next]-times[first])/(distinct?1:next-first);
    if(!(dt>0)||!Ok(dt))continue;
    // Reservoir sampling bounds the cost of sorting long recordings.
@@ -318,6 +323,16 @@ partial class Data {
   foreach(var issue in issues){
    int i=issue.Key;
    if(!Ok(T[i]))throw new Exception("时间列第 "+issue.Value+" 行为空或不是有效数值，无法推断时间。");
+  }
+  // Different recording rates can leave the overall median without a majority.
+  if(FirstBackstep>0&&SamplePeriod<=0&&Timing.Reset==1){
+   int begin=0;
+   for(int i=1;i<=T.Length;i++){
+    if(i<T.Length&&T[i]>=T[i-1])continue;
+    SamplePeriod=DetectPeriod(T,false,begin,i);
+    if(SamplePeriod>0)break;
+    begin=i;
+   }
   }
   if(FirstBackstep>0&&SamplePeriod<=0&&Timing.Reset==1&&aux==null){
    for(int i=1;i<T.Length;i++)if(T[i]<T[i-1])RestartRows.Add(i);
@@ -372,15 +387,20 @@ partial class Data {
   return false;
  }
  // Expand ties within each recording before connecting it, including its last coarse timestamp.
+ double RecordingPeriod(int begin,int end){
+  if(Timing.Reset!=1||Timing.Period>0||begin==0&&end==T.Length)return SamplePeriod;
+  double local=DetectPeriod(T,false,begin,end);
+  return local>0?local:SamplePeriod;
+ }
  void FinishSegment(int begin,int end,double[] aux){
-  double step=0;
+  double step=0,period=RecordingPeriod(begin,end);
   for(int i=begin+1;i<end;i++){
    if(T[i]>T[i-1]){step=T[i]-T[i-1];continue;}
    int first=i-1;
    double start=T[first];
    while(i<end&&T[i]==start)i++;
    if(i<end)step=(T[i]-start)/(i-first);
-   if(SamplePeriod>0&&(i==end||T[i]-start>(i-first+.5)*SamplePeriod))step=SamplePeriod;
+   if(period>0&&(i==end||T[i]-start>(i-first+.5)*period))step=period;
    for(int j=first+1;j<i;j++){
     double value=start+step*(j-first);
     if(!ValidMoment(value)||value<=T[j-1]||i<end&&value>=T[i]){

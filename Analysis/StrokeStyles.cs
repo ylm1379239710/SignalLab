@@ -18,6 +18,45 @@ public class StrokeStyle {
  internal static StrokeStyle DefaultGrid(){return new StrokeStyle{Ink=Plot.Guide.ToArgb(),WidthPt=.36,Pattern=0};}
 }
 
+// Keep independent copies so a later edit to one view or cursor remains local.
+public class SharedStyles {
+ public StrokeStyle Grid,Cursor;
+ public bool ShowGrid,HideTime,HideName;
+ public int Divisions=1;
+ public ChartFont Font;
+ internal void SyncGrid(PanelSpec source,IEnumerable<PanelSpec> charts){
+  Grid=source.GridStroke.Copy();Divisions=source.GridDivisions;ShowGrid=source.ShowGrid;
+  foreach(var view in charts)ApplyGrid(view);
+ }
+ internal void SyncCursorLines(StrokeStyle line,IEnumerable<MeasurePin> pins){
+  Cursor=line.Copy();
+  foreach(var pin in pins)pin.Style=Cursor.Copy();
+ }
+ internal void SyncPins(MeasurePin source,ChartFont font,IEnumerable<MeasurePin> pins,IEnumerable<PanelSpec> charts){
+  Cursor=source.Style.Copy();Cursor.Ink=source.Color.ToArgb();
+  HideName=source.HideName;HideTime=source.HideTime;
+  Font=(font??new ChartFonts().Cursors).CloneFont();
+  foreach(var pin in pins)Apply(pin);
+  foreach(var view in charts){
+   view.Fonts.Cursors=Font.CloneFont();view.Fonts.PinFonts.Clear();
+  }
+ }
+ internal void Apply(PanelSpec chart){
+  ApplyGrid(chart);
+  if(Font!=null)chart.Fonts.Cursors=Font.CloneFont();
+ }
+ void ApplyGrid(PanelSpec chart){
+  if(Grid!=null){
+   chart.ShowGrid=ShowGrid;chart.GridStroke=Grid.Copy();
+   chart.GridDivisions=AxisTicks.Densities.Contains(Divisions)?Divisions:1;
+  }
+ }
+ internal void Apply(MeasurePin pin){
+  if(Cursor==null)return;
+  pin.Style=Cursor.Copy();pin.HideTime=HideTime;pin.HideName=HideName;
+ }
+}
+
 public partial class PanelSpec {
  public StrokeStyle GridStroke=StrokeStyle.DefaultGrid();
  public Dictionary<string,StrokeStyle> CurveStrokes=new Dictionary<string,StrokeStyle>();
@@ -117,7 +156,8 @@ partial class StrokeEditor:UserControl {
     using(var current=new Font(legend.Family,(float)legend.Points,(legend.Bold?FontStyle.Bold:FontStyle.Regular)|(legend.Italic?FontStyle.Italic:FontStyle.Regular)))
     using(var picker=new FontDialog{Font=current,ShowEffects=false,AllowVerticalFonts=false,MinSize=6,MaxSize=28,FontMustExist=true}){
      if(picker.ShowDialog(form)!=DialogResult.OK)return;
-     legend.Family=picker.Font.Name;legend.Points=picker.Font.SizeInPoints;legend.Bold=picker.Font.Bold;legend.Italic=picker.Font.Italic;
+     if(picker.Font.Name!=current.Name){legend.Family=picker.Font.Name;legend.ChineseFamily=null;}
+     legend.Points=picker.Font.SizeInPoints;legend.Bold=picker.Font.Bold;legend.Italic=picker.Font.Italic;
      legend.ShowSingle=true;
     }
    };

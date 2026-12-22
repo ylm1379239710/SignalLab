@@ -142,7 +142,7 @@ partial class MainForm {
   AddSignalCommands(tools,refresh=>process.DropDownOpening+=(sender,ev)=>refresh());
   AddStageMenu(bar);
   pinTool=Primary(bar,"＋ 游标",TogglePins);pinTool.Width=98;
-  pinTool.ToolTipText="连续放置游标，或按住 Shift 单击图表";
+  pinTool.ToolTipText="Shift + 单击放游标，Ctrl + 单击曲线标注 X/Y 值";
   Command(pinTool.DropDownItems,"开始放置",TogglePins);
   pinTool.DropDownOpening+=(o,e)=>FillPinMenu(pinTool.DropDownItems,clock.ActivePin);
   addTextTool=new ToolStripButton("添加文本"){DisplayStyle=ToolStripItemDisplayStyle.Text,
@@ -160,6 +160,9 @@ partial class MainForm {
    var chart=ActiveChart;
    if(chart==null||chart.Columns.Length==0){Command(m,"先选择有数据的图表",()=>{},null,false);return;}
    GridMenu.Fill(m,chart,()=>cards[chart].Plot.RefreshLayer());
+   Divide(m);
+   Command(m,"网格样式与同步…",()=>EditFigure(chart,true));
+   Command(m,"将当前网格应用到全部视图",()=>ApplyGridEverywhere(chart));
   };
 
   var export=exportTool=Primary(bar,"导出",SaveImage);export.Width=92;export.Image=SignalLabStyle.Glyph("export",SignalLabStyle.Navy);export.DisplayStyle=ToolStripItemDisplayStyle.ImageAndText;

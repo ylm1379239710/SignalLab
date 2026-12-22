@@ -15,7 +15,8 @@ partial class ViewCard : Panel {
  public Action<Rectangle,bool> MoveCard;
  public Func<Rectangle> BoardBounds;
  public Action<string> LoadCsv;
- readonly Label caption,grip;
+ readonly ChartCaption caption;
+ readonly Label grip;
  readonly Panel bar;
  bool maximized;
  readonly ContextMenuStrip actions=new ContextMenuStrip();
@@ -29,7 +30,7 @@ partial class ViewCard : Panel {
   Spec=spec;
   DoubleBuffered=true;Padding=new Padding(1);BackColor=Color.FromArgb(205,218,230);
   bar=new Panel{Dock=DockStyle.Top,Height=31};
-  caption=new Label{Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=true,Cursor=Cursors.SizeAll,UseMnemonic=false};
+  caption=new ChartCaption{Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=true,Cursor=Cursors.SizeAll,UseMnemonic=false};
   tips.SetToolTip(caption,"拖到另一张图上换位，Shift + 拖动自由移动。自由布局中按 Alt 暂停吸附。双击放大或还原，右键管理信号");
   bar.Controls.Add(caption);
   AddChartTools();
@@ -411,7 +412,8 @@ partial class MainForm {
   if(string.IsNullOrWhiteSpace(label))label=ViewTitle(keys);
   AddPanel(new PanelSpec{Title=UniqueTitle(label),Columns=keys});
  }
- void AddPanel(PanelSpec spec){
+ void AddPanel(PanelSpec spec,bool inherit=true){
+  if(inherit&&plan.Shared!=null)plan.Shared.Apply(spec);
   enlarged=null;
   plan.Charts.Add(spec);RefreshCharts(plan.Charts.Count-1);
  }
@@ -421,12 +423,16 @@ partial class MainForm {
    CaptionOnly=p.CaptionOnly,PinLabels=p.PinLabels.ToDictionary(kv=>kv.Key,kv=>kv.Value),
    Notes=p.Notes.Select(n=>n.Copy()).ToList(),OmitPins=p.OmitPins,OmitNotes=p.OmitNotes,
    YName=p.YName,YUnit=p.YUnit,YFromUnit=p.YFromUnit,ShowGrid=p.ShowGrid,ExportTitle=p.ExportTitle};
-  copy.CopyLines(p);copy.CopyLegend(p);AddPanel(copy);
+  copy.CopyLines(p);copy.CopyLegend(p);AddPanel(copy,false);
  }
  void Separate(){
   Need();var keys=Picked();if(keys.Length==0)throw new Exception("请先勾选信号。");
   enlarged=null;
-  foreach(var key in keys)plan.Charts.Add(new PanelSpec{Title=UniqueTitle(key),Columns=new[]{key}});
+  foreach(var key in keys){
+   var chart=new PanelSpec{Title=UniqueTitle(key),Columns=new[]{key}};
+   if(plan.Shared!=null)plan.Shared.Apply(chart);
+   plan.Charts.Add(chart);
+  }
   RefreshCharts(plan.Charts.Count-keys.Length);
  }
  void PickFor(PanelSpec spec){

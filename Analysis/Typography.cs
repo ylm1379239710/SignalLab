@@ -5,12 +5,27 @@ using System.Collections.Generic;
 using System.Windows.Forms;
 
 partial class FigureDialog {
- readonly ComboBox part=ChoiceBox(),typeface=ChoiceBox();
+ readonly ComboBox part=ChoiceBox(),typeface=ChoiceBox(),hanFace=ChoiceBox(),preset=ChoiceBox();
+ internal static void FontChoices(ComboBox latin,ComboBox han){
+  latin.Items.AddRange(installed.Value);
+  han.Items.Add("同英文字体");
+  han.Items.AddRange(installed.Value);
+ }
+ internal static void ReadPair(ComboBox latin,ComboBox han,ChartFont font){
+  if(!latin.Items.Contains(font.Family))latin.Items.Add(font.Family);
+  latin.SelectedItem=font.Family;
+  if(string.IsNullOrEmpty(font.ChineseFamily))han.SelectedIndex=0;
+  else{
+   if(!han.Items.Contains(font.ChineseFamily))han.Items.Add(font.ChineseFamily);
+   han.SelectedItem=font.ChineseFamily;
+  }
+ }
+ string SelectedHan{get{return hanFace.SelectedIndex>0?hanFace.Text:null;}}
  readonly NumericUpDown points=new NumericUpDown{Minimum=6,Maximum=28,Increment=.5m,DecimalPlaces=1};
  readonly CheckBox strong=new CheckBox{Text="加粗",AutoSize=true};
  readonly CheckBox slant=new CheckBox{Text="斜体",AutoSize=true};
- readonly Panel fontSample=new Panel{Width=275,Height=76,BackColor=Color.FromArgb(244,247,251)};
- readonly Label typeHint=new Label{Width=275,Height=68,ForeColor=Color.SlateGray};
+ readonly Panel fontSample=new Panel{Width=275,Height=58,BackColor=Color.FromArgb(244,247,251)};
+ readonly Label typeHint=new Label{Width=275,Height=61,ForeColor=Color.SlateGray};
  readonly List<string> pinKeys=new List<string>();
  Button uniform;
  bool loadingFont;
@@ -26,29 +41,33 @@ partial class FigureDialog {
    pinKeys.Add(pin.Name);part.Items.Add("游标 "+pin.TagText);
   }
   int number=0;
-  foreach(var note in Draft.Notes)part.Items.Add("文字 "+(++number)+"  "+note.Text.Split('\r','\n')[0]);
-  typeface.Items.AddRange(installed.Value);
+  foreach(var note in Draft.Notes)part.Items.Add((note.Mark==null?"文字 ":"标点 "+note.Mark.Signal+" ")+(++number)+"  "+(note.Text??"").Split('\r','\n')[0]);
+  preset.Items.AddRange(new[]{"中文学术","英文期刊","Nature 风格","自定义"});
+  FontChoices(typeface,hanFace);
   var emphasis=new FlowLayoutPanel{Width=278,Height=38,WrapContents=false};
   emphasis.Controls.AddRange(new Control[]{Caption("字形",77),strong,slant});
   uniform=ActionButton("统一全部字体和字号",false,()=>{
-   ChangeFont(f=>{f.Family=typeface.Text;f.Points=(double)points.Value;});
+   ChangeFont(f=>{f.Family=typeface.Text;f.ChineseFamily=SelectedHan;f.Points=(double)points.Value;});
   });
-  uniform.Width=190;
   var reset=ActionButton("恢复默认",false,ResetTypeface);
   var buttons=new FlowLayoutPanel{Width=280,Height=45,WrapContents=false,Margin=Padding.Empty};
   uniform.Width=164;buttons.Controls.AddRange(new Control[]{uniform,reset});
-  body.Controls.AddRange(new Control[]{Field("应用范围",part),Field("字体",typeface),Field("字号 (pt)",points),
+  body.Controls.AddRange(new Control[]{Field("整图预设",preset),Field("应用范围",part),
+   Field("中文",hanFace),Field("英文/数字",typeface),Field("字号 (pt)",points),
    emphasis,fontSample,typeHint,buttons});
   fontSample.Paint+=(o,e)=>{
    if(typeface.SelectedIndex<0)return;
-   var spec=new ChartFont{Family=typeface.Text,Points=(double)points.Value,Bold=strong.Checked,Italic=slant.Checked};
-   using(var f=spec.Face(spec.Pixels(e.Graphics.DpiY)))
-   using(var ink=new SolidBrush(Plot.AxisInk))
-   using(var fmt=new StringFormat{Alignment=StringAlignment.Center,LineAlignment=StringAlignment.Center,FormatFlags=StringFormatFlags.NoWrap})
-    e.Graphics.DrawString("速度  12.5",f,ink,fontSample.ClientRectangle,fmt);
+   var spec=new ChartFont{Family=typeface.Text,ChineseFamily=SelectedHan,Points=(double)points.Value,Bold=strong.Checked,Italic=slant.Checked};
+   spec.DrawIn(e.Graphics,"速度 v = 12.5 m/s",Plot.AxisInk,spec.Pixels(e.Graphics.DpiY),fontSample.ClientRectangle,TextFormatFlags.HorizontalCenter);
+  };
+  preset.SelectedIndexChanged+=(o,e)=>{
+   if(loadingFont||preset.SelectedIndex<0||preset.SelectedIndex>=3)return;
+   Draft.ApplyFontPreset(preset.SelectedIndex);
+   part.SelectedIndex=0;ReadFontChoice();Queue();
   };
   part.SelectedIndexChanged+=(o,e)=>ReadFontChoice();
-  typeface.SelectedIndexChanged+=(o,e)=>ChangeFont(f=>f.Family=typeface.Text);
+  typeface.SelectedIndexChanged+=(o,e)=>ChangeFont(f=>{var han=f.ChineseFamily;f.Family=typeface.Text;f.ChineseFamily=han;});
+  hanFace.SelectedIndexChanged+=(o,e)=>ChangeFont(f=>f.ChineseFamily=SelectedHan);
   points.ValueChanged+=(o,e)=>ChangeFont(f=>f.Points=(double)points.Value);
   strong.CheckedChanged+=(o,e)=>ChangeFont(f=>f.Bold=strong.Checked);
   slant.CheckedChanged+=(o,e)=>ChangeFont(f=>f.Italic=slant.Checked);
@@ -84,10 +103,10 @@ partial class FigureDialog {
  void ReadFontChoice(){
   loadingFont=true;
   var f=SelectedFonts(false).First();
-  if(!typeface.Items.Contains(f.Family))typeface.Items.Add(f.Family);
-  typeface.SelectedItem=f.Family;points.Value=(decimal)f.Points;strong.Checked=f.Bold;slant.Checked=f.Italic;
+  preset.SelectedIndex=Draft.FontPreset();
+  ReadPair(typeface,hanFace,f);points.Value=(decimal)f.Points;strong.Checked=f.Bold;slant.Checked=f.Italic;
   uniform.Visible=part.SelectedIndex==0;
-  typeHint.Text=part.SelectedIndex==0?"以图例为初值。只修改字体可保留各处字号。点下方按钮可统一整张图的字体和字号。":
+  typeHint.Text=part.SelectedIndex==0?"整图预设会重设各项字体和字号。单改中文或英文字体可保留各项字号。":
    part.SelectedIndex==1?"图名包含阶段名。在“坐标与出图”中可勾选导出图名和阶段。":
    part.SelectedIndex==8?"读数表显示在主图和展示区截图中。单图导出不含读数表。":
    part.SelectedIndex>=FirstPin?"仅修改当前图中的这一项。恢复默认可重新沿用同类文字的字体。":
@@ -98,21 +117,24 @@ partial class FigureDialog {
   if(loadingFont)return;
   foreach(var f in SelectedFonts(true))change(f);
   if(part.SelectedIndex==6&&Draft.Columns.Length==1)single.Checked=true;
+  loadingFont=true;preset.SelectedIndex=Draft.FontPreset();loadingFont=false;
   fontSample.Invalidate();Queue();
  }
  void ResetTypeface(){
   int i=part.SelectedIndex;
   var defaults=new ChartFonts();
   if(i==0){
-   Draft.Fonts=defaults;Draft.Legend.Use(new LegendStyle());
-   foreach(var n in Draft.Notes)n.Use(defaults.Notes);
+   Draft.ApplyFontPreset(0);
   }else if(i>=FirstPin){
    if(i-FirstPin<pinKeys.Count)Draft.Fonts.PinFonts.Remove(pinKeys[i-FirstPin]);
-   else SelectedFonts(false).First().Use(Draft.Fonts.Notes);
+   else Draft.Notes[i-FirstPin-pinKeys.Count].ResetFont(Draft.Fonts.Notes);
   }else{
    var standard=new ChartFont[]{null,defaults.Title,defaults.XTitle,defaults.YTitle,defaults.XTicks,defaults.YTicks,
     new LegendStyle(),defaults.Cursors,defaults.Readings,defaults.Notes};
-   foreach(var f in SelectedFonts(true))f.Use(standard[i]);
+   foreach(var f in SelectedFonts(true)){
+    var note=f as PlotNote;
+    if(note==null)f.Use(standard[i]);else note.ResetFont(standard[i]);
+   }
    if(i==7)Draft.Fonts.PinFonts.Clear();
   }
   ReadFontChoice();Queue();

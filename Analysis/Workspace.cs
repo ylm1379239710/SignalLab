@@ -152,7 +152,7 @@ partial class MainForm {
    WorkspaceKeys(e);if(e.Handled)return;
    if(e.Control&&e.KeyCode==Keys.O){Guard(()=>LoadFile(Open(Openable).FirstOrDefault()));e.SuppressKeyPress=true;return;}
    if(e.KeyData==(Keys.Control|Keys.S)){Guard(()=>SaveProject(false));e.SuppressKeyPress=true;return;}
-   if(e.KeyCode==Keys.Escape&&clock.Placing){TogglePins();e.SuppressKeyPress=true;return;}
+   if(e.KeyCode==Keys.Escape&&(clock.Placing||clock.Marking)){TogglePins();e.SuppressKeyPress=true;return;}
    if(e.KeyCode==Keys.Escape&&enlarged!=null){ToggleView(enlarged);e.SuppressKeyPress=true;return;}
    if(e.Control&&e.KeyCode==Keys.N){AddBlank();e.SuppressKeyPress=true;return;}
    if(ActiveControl is TextBoxBase||ActiveControl is ComboBox&&((ComboBox)ActiveControl).DroppedDown)return;

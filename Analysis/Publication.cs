@@ -24,7 +24,8 @@ partial class Plot {
   return paper.Png();
  }
  sealed partial class PaperChart {
-  readonly int W,PlotHeight;
+  readonly int W,PlotHeight,frameTop;
+  bool Journal{get{return settings.Theme==0;}}
   const string ns="http://www.w3.org/2000/svg";
   readonly PanelSpec chart;
   readonly Data data;
@@ -42,11 +43,34 @@ partial class Plot {
   XmlWriter xml;
   static string Num(double n){return n.ToString("0.###",CultureInfo.InvariantCulture);}
   static string ColorHex(Color c){return "#"+c.R.ToString("X2")+c.G.ToString("X2")+c.B.ToString("X2");}
-  static Font Face(string text,float size,bool bold=false){
-   return new Font(text.Any(c=>c>0x2fff)?"Microsoft YaHei UI":"Arial",size,bold?FontStyle.Bold:FontStyle.Regular,GraphicsUnit.Pixel);
+  static string SvgFamily(string family){
+   if(family=="宋体"||family=="SimSun")return "SimSun, 宋体, serif";
+   if(family=="微软雅黑")return "Microsoft YaHei, 微软雅黑, sans-serif";
+   return family+(family=="Times New Roman"?", serif":", Microsoft YaHei, sans-serif");
   }
-  static float Measure(Graphics gr,string text,float size){
-   using(var f=Face(text,size))return gr.MeasureString(text,f).Width;
+  // Work on a copy, keeping explicit per-signal settings in the colour preset.
+  static readonly int[] inks={0x184E86,0xC34738,0x168471,0x7851A1,0xAC405A,0x946800,0x397892,0x505763};
+  Color PaperInk(Color c){
+   if(settings.Theme!=1)return c;
+   int gray=(299*c.R+587*c.G+114*c.B)/1000;
+   return Color.FromArgb(gray,gray,gray);
+  }
+  static PanelSpec Styled(PanelSpec source,int theme){
+   if(theme==2)return source;
+   var p=source.ForPreview();
+   for(int i=0;i<p.Columns.Length;i++){
+    string key=p.Columns[i];
+    if(theme==1){
+     var stroke=p.Curve(key);
+     stroke.Ink=Color.FromArgb(255,Color.FromArgb(i%2==0?0x171717:0x525252)).ToArgb();
+     stroke.Pattern=i%Dashes.Length;
+     p.CurveStrokes[key]=stroke;
+    }else if(!p.CurveStrokes.ContainsKey(key)&&!p.Colors.ContainsKey(key)){
+     p.CurveStrokes[key]=new StrokeStyle{Ink=Color.FromArgb(255,Color.FromArgb(inks[i%inks.Length])).ToArgb(),
+      Pattern=i%Dashes.Length,WidthPt=.82};
+    }
+   }
+   return p;
   }
   public PaperChart(Data d,PanelSpec panel,Span s,IEnumerable<CursorStamp> stamps,ImageSettings output=null){
    settings=output??new ImageSettings();settings.Validate();
@@ -58,7 +82,7 @@ partial class Plot {
    int fixedHeight=requested>0?Math.Max(1,(int)Math.Round(requested*layoutScale)):0;
    Output.Reduced=!settings.ScaleWithWidth&&layoutScale>1.00001;
    PlotHeight=(int)Math.Round(W*780/1800.0);
-   chart=panel;data=d;range=s;
+   chart=Styled(panel,settings.Theme);data=d;range=s;
    keys=chart.Columns.Where(k=>!chart.Hidden.Contains(k)).ToArray();
    bool xy=!string.IsNullOrEmpty(chart.X);
    axis=xy?d.Get(chart.X):d.T;factor=panel.YFactor;
@@ -103,10 +127,21 @@ partial class Plot {
     if(right-left<120)throw new Exception("绘图区太窄，请增大宽度或缩小刻度字号。");
     var style=chart.Legend;
     bool showLegend=keys.Length>1||keys.Length==1&&(style.ShowSingle||style.Inside||style.Names.ContainsKey(keys[0])||chart.AxisName!=keys[0]);
+    if(Journal&&showLegend&&!style.Inside&&!style.ForceOutside&&keys.Length<=5){
+     style.Inside=style.Vertical=true;
+     style.X=.5;style.Y=.26;
+     // On narrow paper leave room for both the traces and their data tips.
+     if(fixedHeight==0&&!chart.OmitNotes&&chart.Notes.Any(n=>n.Mark!=null)){
+      var candidate=new LegendLayout(m,style,keys,300,right-left,PlotHeight);
+      if(candidate.Size.Width>(right-left)/3f)style.Inside=style.Vertical=false;
+     }
+    }
     if(showLegend&&!style.Inside)
-     legend=new LegendLayout(m,style,keys,300,W-140,fixedHeight>0?fixedHeight*.3f:float.MaxValue);
+     legend=new LegendLayout(m,style,keys,300,W-140,fixedHeight>0?fixedHeight*.3f:float.MaxValue,settings.Theme!=2);
     labelHeight=LayoutPins(m,stamps);
-    top=Math.Max(52,(int)Math.Ceiling(ytSize*.74))+titleHeight+labelHeight+(legend==null?0:(int)Math.Ceiling(legend.Size.Height));
+    top=(labelHeight>0&&legend!=null?18:0)+Math.Max(52,(int)Math.Ceiling(ytSize*.74))+titleHeight+labelHeight+(legend==null?0:(int)Math.Ceiling(legend.Size.Height));
+    // Keep automatic x-line labels just inside the frame, clear of the curves.
+    frameTop=Journal&&labelHeight>0?top-labelHeight-18:top;
     if(fixedHeight>0)PlotHeight=fixedHeight-top-margin;
     if(PlotHeight<90)throw new Exception("高度不足以容纳坐标轴和标注，请增大高度或选择自动高度。");
     if(showLegend&&style.Inside)legend=new LegendLayout(m,style,keys,300,right-left-12,PlotHeight-12);
@@ -119,10 +154,26 @@ partial class Plot {
    Output.HeightMm=fixedHeight>0?settings.Mm(settings.Height):Output.WidthMm*height/W;
    Output.WidthPx=settings.Px(settings.Width);
    Output.HeightPx=fixedHeight>0?settings.Px(settings.Height):Math.Max(1,(int)Math.Round(Output.HeightMm*settings.Dpi/25.4));
-   if(!settings.Vector)ImageSettings.CheckPixels(Output.WidthPx,Output.HeightPx);
+   if(settings.NeedsRaster)ImageSettings.CheckPixels(Output.WidthPx,Output.HeightPx);
    PlotArea=RectangleF.FromLTRB(left+6,top+6,right-6,bottom-6);
+   if(legend!=null&&Journal&&chart.Legend.Inside&&!panel.Legend.Inside)
+    PositionLegend();
    if(legend!=null)LegendBox=chart.Legend.Inside?chart.Legend.Place(PlotArea,legend.Size):
     new RectangleF((W-legend.Size.Width)/2,20+titleHeight,legend.Size.Width,legend.Size.Height);
+  }
+  // Prefer the centre gap in a tracking plot. Try the edges if curves cross it.
+  void PositionLegend(){
+   var style=chart.Legend.Copy();
+   int best=int.MaxValue;
+   foreach(double y in new[]{.26,.04,.70,.96})foreach(double x in new[]{.5,.96,.04,.72,.28}){
+    style.X=x;style.Y=y;
+    var r=style.Place(PlotArea,legend.Size);r.Inflate(9,9);
+    int hits=labels.Count(p=>p.X>=r.Left&&p.X<=r.Right)*30;
+    if(hits<best)hits+=PlotNote.CurveHits(r,data,keys,axis,range.Start,range.End,PX,v=>PY(v*factor),best-hits);
+    if(hits>=best)continue;
+    best=hits;chart.Legend.X=x;chart.Legend.Y=y;
+    if(best==0)return;
+   }
   }
   Bitmap Raster(int widthPx,int heightPx,int dpi){
    var image=new Bitmap(widthPx,heightPx,PixelFormat.Format24bppRgb);
@@ -152,22 +203,28 @@ partial class Plot {
   void Attr(string name,string value){xml.WriteAttributeString(name,value);}
   void Text(string value,float x,float y,float size,float maxWidth,int align=0,bool vertical=false,bool bold=false,Color? tint=null,ChartFont lettering=null){
    if(string.IsNullOrEmpty(value))return;
-   float width=lettering==null?Measure(g,value,size):lettering.Measure(g,value,size);
+   tint=PaperInk(tint??AxisInk);
+   if(lettering==null)lettering=new ChartFont{Bold=bold};
+   float width=lettering.Measure(g,value,size);
    if(width>maxWidth)size*=maxWidth/width;
    if(xml!=null){
     xml.WriteStartElement("text",ns);Attr("transform","translate("+Num(x)+" "+Num(y)+")"+(vertical?" rotate(-90)":""));
     Attr("text-anchor",align==0?"middle":align<0?"start":"end");
-    Attr("y",Num(size*.34));Attr("font-family",lettering==null?"Arial, Microsoft YaHei, sans-serif":lettering.Family+", Microsoft YaHei, sans-serif");
+    var runs=lettering.Runs(value).ToArray();
+    Attr("y",Num(size*.34));Attr("font-family",SvgFamily(runs[0].Family));
     Attr("font-size",Num(size));Attr("fill",ColorHex(tint??AxisInk));if(bold)Attr("font-weight","bold");
-    if(lettering!=null&&lettering.Italic)Attr("font-style","italic");
-    if(value.Contains("  "))xml.WriteAttributeString("xml","space",null,"preserve");
-    xml.WriteString(value);xml.WriteEndElement();return;
+    if(lettering.Italic)Attr("font-style","italic");
+    if(runs.Length>1||value.Contains("  "))xml.WriteAttributeString("xml","space",null,"preserve");
+    foreach(var run in runs){
+     bool alternate=run.Family!=runs[0].Family;
+     if(alternate){xml.WriteStartElement("tspan",ns);Attr("font-family",SvgFamily(run.Family));}
+     xml.WriteString(run.Text);
+     if(alternate)xml.WriteEndElement();
+    }
+    xml.WriteEndElement();return;
    }
    var state=g.Save();g.TranslateTransform(x,y);if(vertical)g.RotateTransform(-90);
-   using(var f=lettering==null?Face(value,size,bold):lettering.Face(size))
-   using(var brush=new SolidBrush(tint??AxisInk))
-   using(var fmt=new StringFormat(StringFormat.GenericTypographic){Alignment=align==0?StringAlignment.Center:align<0?StringAlignment.Near:StringAlignment.Far,LineAlignment=StringAlignment.Center,FormatFlags=StringFormatFlags.NoWrap})
-    g.DrawString(value,f,brush,PointF.Empty,fmt);
+   using(var brush=new SolidBrush(tint??AxisInk))lettering.DrawAt(g,value,brush,size,0,0,align);
    g.Restore(state);
   }
   void Line(float a,float b,float c,float d,Color color,float weight,int pattern=0){
@@ -175,6 +232,7 @@ partial class Plot {
   }
   void Path(PointF[] points,Color color,float weight,int pattern){
    if(points.Length==0)return;
+   color=PaperInk(color);
    if(points.Length==1){Dot(points[0],color,weight);return;}
    if(xml==null){
     using(var p=SeriesPen(color,weight,pattern)){
@@ -197,6 +255,7 @@ partial class Plot {
    xml.WriteEndElement();
   }
   void Dot(PointF pt,Color color,float r){
+   color=PaperInk(color);
    if(xml==null){
     using(var b=new SolidBrush(color))g.FillEllipse(b,pt.X-r,pt.Y-r,2*r,2*r);
    }else{
@@ -219,16 +278,28 @@ partial class Plot {
     if(xml!=null)xml.WriteEndElement();
    }
    else if(y0<0&&y1>0&&Math.Min(y1,-y0)>.12*(y1-y0))Line(left,PY(0),right,PY(0),Guide,2);
-   Line(left,top,left,bottom+1.25f,AxisInk,2.5f);
+   Line(left,frameTop,left,bottom+1.25f,AxisInk,2.5f);
+   if(Journal){
+    Line(left,frameTop,right,frameTop,AxisInk,2.5f);
+    Line(right,frameTop,right,bottom,AxisInk,2.5f);
+    if(xt.Values.Count>1)foreach(double v in xt.Grid(x0,x1,5)){
+     float x=PX(v);Line(x,frameTop,x,frameTop+7,AxisInk,1.6f);Line(x,bottom,x,bottom-7,AxisInk,1.6f);
+    }
+    if(yt.Values.Count>1)foreach(double v in yt.Grid(y0,y1,5)){
+     float y=PY(v);Line(left,y,left+7,y,AxisInk,1.6f);Line(right,y,right-7,y,AxisInk,1.6f);
+    }
+   }
    Line(left,bottom,right,bottom,AxisInk,2.5f);
    for(int i=0;i<xt.Values.Count;i++){
     float x=PX(xt.Values[i]);
-    Line(x,bottom,x,bottom+14,AxisInk,2.5f);
+    if(Journal)Line(x,frameTop,x,frameTop+15,AxisInk,2.5f);
+    Line(x,bottom,x,bottom+(Journal?-15:14),AxisInk,2.5f);
     Text(xt.Labels[i],x,tickY,fonts.XTicks.Pixels(300),(float)(right-left)/Math.Max(1,xt.Labels.Count),0,false,fonts.XTicks.Bold,null,fonts.XTicks);
    }
    for(int i=0;i<yt.Values.Count;i++){
     float y=PY(yt.Values[i]);
-    Line(left-14,y,left,y,AxisInk,2.5f);
+    if(Journal)Line(right,y,right-15,y,AxisInk,2.5f);
+    Line(left+(Journal?15:-14),y,left,y,AxisInk,2.5f);
     Text(yt.Labels[i],left-26,y,fonts.YTicks.Pixels(300),left-axisX*2-28,1,false,fonts.YTicks.Bold,null,fonts.YTicks);
    }
    Text(chart.YCaption+yt.Suffix,axisX,(top+bottom)/2,fonts.YTitle.Pixels(300),PlotHeight,0,true,fonts.YTitle.Bold,null,fonts.YTitle);
@@ -272,7 +343,7 @@ partial class Plot {
     float x=LegendBox.Left+entry.Rect.Left,y=LegendBox.Top+entry.Rect.Top+entry.Rect.Height/2;
     if(chart.Dots)Dot(new PointF(x+legend.Swatch/2,y),stroke.Color,stroke.Pixels(300)*1.1f);
     else Line(x,y,x+legend.Swatch,y,stroke.Color,stroke.Pixels(300),stroke.Pattern);
-    Text(entry.Text,x+legend.Swatch+legend.Gap,y,legend.Pixels,entry.Rect.Width,-1,false,style.Bold,null,style);
+    Text(entry.Text,x+legend.Swatch+legend.Gap,y,legend.Pixels,entry.Rect.Width-legend.Swatch-legend.Gap,-1,false,style.Bold,null,style);
    }
    if(xml!=null)xml.WriteEndElement();
   }

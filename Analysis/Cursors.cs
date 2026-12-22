@@ -56,10 +56,10 @@ class MeasurePin {
 partial class TimeView {
  public readonly List<MeasurePin> Pins=new List<MeasurePin>();
  public MeasurePin ActivePin,Reference;
- public bool Placing;
+ public bool Placing,Marking;
  public event Action PinsChanged;
  public Action<Control,Point,MeasurePin> ShowPinMenu;
- public Action<MeasurePin> EditPin,PinRemoved;
+ public Action<MeasurePin> EditPin,PinRemoved,InitializePin;
  public Action StopForNote;
  public void NotifyPins(){if(PinsChanged!=null)PinsChanged();}
  public MeasurePin AddPin(int index){
@@ -69,7 +69,7 @@ partial class TimeView {
    int id=0;
    var used=new HashSet<int>(Pins.Select(p=>p.Id));
    while(used.Contains(id))id++;
-   pin=new MeasurePin(id,index);Pins.Add(pin);
+   pin=new MeasurePin(id,index);if(InitializePin!=null)InitializePin(pin);Pins.Add(pin);
   }
   ActivePin=pin;if(Reference==null)Reference=pin;
   NotifyPins();return pin;
@@ -97,7 +97,7 @@ partial class TimeView {
  }
  public void ClearPins(bool replacingData=false){
   if(!replacingData&&PinRemoved!=null)foreach(var pin in Pins)PinRemoved(pin);
-  Pins.Clear();ActivePin=Reference=null;Placing=false;NotifyPins();
+  Pins.Clear();ActivePin=Reference=null;Placing=Marking=false;NotifyPins();
  }
  public double Delta(double[] series){
   if(Reference==null||ActivePin==null)return double.NaN;
@@ -150,7 +150,7 @@ partial class Scope {
   foreach(var pin in tops.Keys.OrderBy(p=>p.Placement(Chart)==null)){
    var pos=pin.Placement(Chart);
    var face=ScreenFace(Chart.Fonts.ForPin(pin.Name));
-   int h=face.Height+1,w=Math.Min(box.Width,Math.Max(22,TextRenderer.MeasureText(pin.TagText,face).Width+4));
+   int h=face.Height+1,w=Math.Min(box.Width,Math.Max(22,(int)Math.Ceiling(Chart.Fonts.ForPin(pin.Name).Measure(g,pin.TagText,face.Size))+8));
    float x=PX(axis[pin.Index]);
    int cx=(int)Math.Round(pos==null?x:pos.Center(x,box.Width));
    int ty=Height>185?box.Top-h:box.Top;
@@ -165,7 +165,7 @@ partial class Scope {
    var pin=pair.Key;var tag=pair.Value;
    using(var brush=new SolidBrush(pin.Color))g.FillRectangle(brush,tag);
    if(pin.Light)g.DrawRectangle(Pens.SlateGray,tag);
-   Label(g,pin.TagText,pin.Light?Plot.AxisInk:Color.White,tag,TextFormatFlags.HorizontalCenter,ScreenFace(Chart.Fonts.ForPin(pin.Name)));
+   Label(g,pin.TagText,pin.Light?Plot.AxisInk:Color.White,tag,TextFormatFlags.HorizontalCenter,Chart.Fonts.ForPin(pin.Name));
   }
  }
  bool OnTag(MeasurePin pin,Point p){

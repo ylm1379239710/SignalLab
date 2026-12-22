@@ -63,7 +63,7 @@ partial class Scope {
    cellWidth=Math.Max(82,ReadFace.Height*5-3);
    foreach(var pin in pins){
     string text=pin.Name+"   "+ReadTime(pin)+" *";
-    cellWidth=Math.Max(cellWidth,(int)Math.Ceiling(g.MeasureString(text,ReadFace).Width)+2);
+    cellWidth=Math.Max(cellWidth,(int)Math.Ceiling(Chart.Fonts.Readings.Measure(g,text,ReadFace.Size))+2);
    }
   }
   colCount=Math.Min(pins.Count,Math.Max(1,(readRight-readArea.Left-nameWidth)/cellWidth));
@@ -86,7 +86,7 @@ partial class Scope {
     Arrow(g,new Rectangle(x,top,23,step),-colCount,0,readLeft>0);
     Arrow(g,new Rectangle(x+nameWidth-23,top,23,step),colCount,0,readLeft+colCount<pins.Count);
    }
-   Label(g,unit,Muted,new Rectangle(x,top,nameWidth,step),center,ReadFace);
+   Label(g,unit,Muted,new Rectangle(x,top,nameWidth,step),center,Chart.Fonts.Readings);
    for(int r=0;r<rowCount;r++){
     string key=rowKeys[readTop+r];
     int y=top+(r+1)*step;
@@ -96,7 +96,7 @@ partial class Scope {
     var stroke=axis?null:Chart.Curve(key);
     using(var pen=axis?new Pen(color,2):Plot.SeriesPen(color,stroke.Pixels(g.DpiX),Chart.Dots?0:stroke.Pattern))
      g.DrawLine(pen,x+6,y+step/2,x+18,y+step/2);
-    Label(g,axis?"X · "+key:Chart.Legend.Caption(key),color,new Rectangle(x+21,y,nameWidth-23,step),TextFormatFlags.Left,ReadFace);
+    Label(g,axis?"X · "+key:Chart.Legend.Caption(key),color,new Rectangle(x+21,y,nameWidth-23,step),TextFormatFlags.Left,Chart.Fonts.Readings);
    }
    for(int j=0;j<colCount;j++){
     var pin=pins[readLeft+j];
@@ -104,14 +104,14 @@ partial class Scope {
     if(pin==Clock.ActivePin)g.FillRectangle(active,start,top+step,w,step*rowCount);
     g.DrawLine(rule,start,top,start,readArea.Bottom);
     string stamp=pin.Name+"   "+ReadTime(pin)+(PinVisible(pin)?"":" *");
-    Label(g,stamp,pin.ReadableInk,new Rectangle(start,top,w,step),center,ReadFace);
+    Label(g,stamp,pin.ReadableInk,new Rectangle(start,top,w,step),center,Chart.Fonts.Readings);
     for(int r=0;r<rowCount;r++){
      string key=rowKeys[readTop+r];
      Color color=Chart.Hidden.Contains(key)?Color.Silver:Ink;
      string number=ReadValue(pin,key);
-     for(int digits=6;digits>=3&&number.Length>=8&&g.MeasureString(number,ReadFace).Width>w;digits--)
+     for(int digits=6;digits>=3&&number.Length>=8&&Chart.Fonts.Readings.Measure(g,number,ReadFace.Size)>w;digits--)
       number=DisplayValue(pin,key).ToString("G"+digits);
-     Label(g,number,color,new Rectangle(start,top+(r+1)*step,w,step),center,ReadFace);
+     Label(g,number,color,new Rectangle(start,top+(r+1)*step,w,step),center,Chart.Fonts.Readings);
     }
    }
    if(rowCount<rowKeys.Length){

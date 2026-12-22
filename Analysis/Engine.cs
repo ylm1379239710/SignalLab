@@ -56,6 +56,8 @@ public class Template {
  public int Panels=1;
  public string Arrangement="tile";
  public ViewGrid Grid;
+ public SharedStyles Shared;
+ internal SharedStyles StyleDefaults(){return Shared??(Shared=new SharedStyles());}
  public int Active;
 }
 public class Span {

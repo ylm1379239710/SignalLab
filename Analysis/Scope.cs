@@ -95,12 +95,12 @@ partial class Scope:Control {
  double ValueX(int px){return x0+(px-box.Left)*(x1-x0)/box.Width;}
  double ValueY(int py){return y0+(box.Bottom-py)*(y1-y0)/box.Height;}
  Color Hue(string field){return Plot.Hue(Chart,field);}
- void Label(Graphics g,string text,Color color,Rectangle rect,TextFormatFlags align,Font font=null){
-  using(var brush=new SolidBrush(color))
-  using(var format=new StringFormat{FormatFlags=StringFormatFlags.NoWrap,Trimming=StringTrimming.EllipsisCharacter,LineAlignment=StringAlignment.Center}){
-   format.Alignment=align==TextFormatFlags.Right?StringAlignment.Far:align==TextFormatFlags.HorizontalCenter?StringAlignment.Center:StringAlignment.Near;
-   g.DrawString(text,font??Font,brush,rect,format);
+ void Label(Graphics g,string text,Color color,Rectangle rect,TextFormatFlags align,ChartFont lettering=null){
+  if(lettering!=null){
+   lettering.DrawIn(g,text,color,ScreenFace(lettering).Size,rect,align);
+   return;
   }
+  TextRenderer.DrawText(g,text,Font,rect,color,align|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
  }
  void Build(){
   layer=new Bitmap(Width,Height,System.Drawing.Imaging.PixelFormat.Format24bppRgb);
@@ -188,12 +188,11 @@ partial class Scope:Control {
   if(ReadingEnabled&&Clock.Pins.Count==0){
    var hint=new Rectangle(box.Left,box.Top,box.Width,ReadFace.Height+6);
    using(var bg=new SolidBrush(Color.FromArgb(228,247,250,255)))g.FillRectangle(bg,hint);
-   Label(g,"Shift + 单击添加游标",Muted,hint,TextFormatFlags.HorizontalCenter,ReadFace);
+   Label(g,"Shift + 单击添加游标",Muted,hint,TextFormatFlags.HorizontalCenter,Chart.Fonts.Readings);
   }
   legend.Clear();DrawReadings(g);
   PaintPins(g);
-  PaintNotes(g);
-  PaintTracker(g);DrawLegend(g);
+  PaintTracker(g);PaintNotes(g);DrawLegend(g);
  }
  void PaintTracker(Graphics g){
   if(drag==MouseButtons.Left&&Math.Abs(last.X-down.X)>4){
@@ -230,6 +229,10 @@ partial class Scope:Control {
   Focus();if(layer==null&&Width>=140&&Height>=70)Build();if(layer==null)return;
   if(OnYAxis(e.Location)&&e.Button==MouseButtons.Left&&e.Clicks==2){FormatAxis();return;}
   if(ClickReadings(e)||BeginLegend(e))return;
+  if(ActivateView!=null&&e.Button==MouseButtons.Left&&(ModifierKeys==Keys.Control||Clock.Marking&&ModifierKeys==Keys.None&&HitNote(e.Location)==null)&&
+     visible!=null&&e.X>=box.Left&&e.X<=box.Right&&e.Y>=box.Top&&e.Y<=box.Bottom){
+   AddSample(SampleChoices(e.Location).FirstOrDefault());return;
+  }
   if(HandleNote(e))return;
   if(HandlePin(e,(ModifierKeys&Keys.Shift)!=0))return;
   if(!box.Contains(e.Location))return;
@@ -262,7 +265,7 @@ partial class Scope:Control {
   if(legendBox.Contains(e.Location)){
    Cursor=Cursors.SizeAll;SetReadTip("拖动图例，单击切换显隐，右键设置样式或从此视图移除");return;
   }
-  if(HitNote(e.Location)!=null){Cursor=Cursors.SizeAll;SetReadTip("拖动文字，双击编辑，右键删除");return;}
+  if(HitNote(e.Location)!=null){Cursor=Cursors.SizeAll;SetReadTip("拖动标签，双击编辑，右键删除");return;}
   var pin=HitPin(e.Location);
   bool tag=pin!=null&&OnTag(pin,e.Location);
   if(pin!=null)SetReadTip(pin.TagText+(tag?"    拖动标注，双击编辑样式":"    拖动改变采样时间，双击编辑样式"));

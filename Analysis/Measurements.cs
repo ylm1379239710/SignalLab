@@ -49,6 +49,7 @@ partial class MainForm {
     panel.PinLabels.Remove(pin.Name);panel.Fonts.PinFonts.Remove(pin.Name);
    }
   };
+  clock.InitializePin=pin=>{if(plan.Shared!=null)plan.Shared.Apply(pin);};
   clock.EditPin=EditPinCaption;clock.StopForNote=StopPlay;
   clock.ShowPinMenu=(owner,point,pin)=>{
    FillPinMenu(pinMenu.Items,pin);
@@ -61,13 +62,16 @@ partial class MainForm {
  }
  void ShowHints(){
   if(data==null)return;
-  status.Text=clock.Placing?"在图中单击可连续添加游标，拖动调整位置。按 Esc 结束放置，保留已添加的游标。":
+  status.Text=clock.Marking?"单击曲线标注 X/Y 值，拖动标签调整位置。按 Esc 结束标点。":clock.Placing?"在图中单击可连续添加游标，拖动调整位置。按 Esc 结束放置，保留已添加的游标。":
    (data.TimeNote==""?"":data.TimeNote+"   ·   ")+Path.GetFileName(project==null?path:project.File)+"   ·   "+data.T.Length.ToString("N0")+" 行   ·   "+(data.Y.Count-1)+" 个信号"+
     (data.ByRow||data.SamplePeriod>0||data.T.Length<2?"":"   ·   平均 "+((data.T.Length-1)/(data.T.Last()-data.T[0])).ToString("G5")+" Hz")+
-    (data.GapCount>0||data.EstimatedTimes>0||data.Restarts>0||data.FallbackTime!=null?"":focusMode?"       F11 或 Esc 退出专注模式":data.Mapping!=null?"       单击播放栏时间切换横轴显示":"       Shift + 单击放游标     双击 Y 轴改样式");
+    (data.GapCount>0||data.EstimatedTimes>0||data.Restarts>0||data.FallbackTime!=null?"":focusMode?"       F11 或 Esc 退出专注模式":data.Mapping!=null?"       单击播放栏时间切换横轴显示":"       Ctrl + 单击标点     Shift + 单击放游标     双击 Y 轴改样式");
  }
  void TogglePins(){
-  Need();StopPlay();clock.Placing=!clock.Placing;clock.NotifyPins();ShowHints();
+  Need();StopPlay();clock.Placing=!clock.Placing&&!clock.Marking;clock.Marking=false;clock.NotifyPins();ShowHints();
+ }
+ void ToggleMarks(){
+  Need();StopPlay();clock.Marking=!clock.Marking;clock.Placing=false;clock.NotifyPins();ShowHints();
  }
  void PinHere(){
   Need();StopPlay();clock.AddPin(clock.Index);
@@ -85,9 +89,11 @@ partial class MainForm {
   ClearMenu(items);
   Command(items,clock.Placing?"结束放置":"连续添加游标",TogglePins,clock.Placing?"Esc":null,data!=null);
   Command(items,"固定当前读数",PinHere,"M",data!=null);
+  Command(items,clock.Marking?"结束标点":"连续标注 X/Y 值",ToggleMarks,clock.Marking?"Esc":null,data!=null);
   if(pin==null)return;
   Divide(items);
   Command(items,"游标样式与标注…",()=>EditPinCaption(pin));
+  Command(items,"将当前样式应用到全部游标",()=>ApplyPinEverywhere(pin,ActiveChart==null?null:ActiveChart.Fonts.ForPin(pin.Name)));
   var chart=ActiveChart;
   if(chart!=null&&chart.PinLabels.ContainsKey(pin.Name))
    Command(items,"恢复标注自动位置",()=>{chart.PinLabels.Remove(pin.Name);clock.NotifyPins();});
@@ -112,9 +118,10 @@ partial class MainForm {
  static string ShortNumber(double value){return Data.Ok(value)?value.ToString("G7"):"—";}
  void RenderPins(){
   if(pinTool!=null){
-   pinTool.Text=clock.Placing?"结束放置":"＋ 游标";
-   pinTool.ForeColor=clock.Placing?SignalLabStyle.Navy:Color.White;
-   pinTool.BackColor=clock.Placing?SignalLabStyle.Mint:SignalLabStyle.Navy;
+   bool activeMode=clock.Placing||clock.Marking;
+   pinTool.Text=clock.Marking?"结束标点":clock.Placing?"结束放置":"＋ 游标";
+   pinTool.ForeColor=activeMode?SignalLabStyle.Navy:Color.White;
+   pinTool.BackColor=activeMode?SignalLabStyle.Mint:SignalLabStyle.Navy;
   }
   var signal=probeSignal.SelectedItem as string;
   var active=clock.ActivePin;var origin=clock.Reference;

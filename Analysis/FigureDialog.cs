@@ -5,12 +5,26 @@ using System.Drawing;
 using System.Windows.Forms;
 
 partial class MainForm {
- void EditFigure(PanelSpec chart){
+ void RefreshStyles(){
+  foreach(var card in cards.Values)if(card.Plot!=null)card.Plot.RefreshLayer();
+ }
+ void ApplyGridEverywhere(PanelSpec chart){
+  plan.StyleDefaults().SyncGrid(chart,plan.Charts);
+  RefreshStyles();
+  status.Text="已统一所有视图的网格，新视图也将使用此设置。";
+ }
+ void EditFigure(PanelSpec chart,bool gridPage=false){
   Need();StopPlay();
   if(chart.Columns.Length==0)throw new Exception("请先添加曲线。");
   using(var dialog=new FigureDialog(data,chart,ViewRange(),PinSnapshot())){
+   if(gridPage)dialog.OpenGrid();
    if(dialog.ShowDialog(this)!=DialogResult.OK)return;
    chart.StyleFrom(dialog.Draft);cards[chart].UpdateTitleFont();cards[chart].SyncChartTools();
+   if(dialog.MatchLines.Checked){
+    plan.StyleDefaults().SyncCursorLines(chart.GridStroke,clock.Pins);
+    clock.NotifyPins();
+   }
+   if(dialog.AllGrids.Checked){ApplyGridEverywhere(chart);return;}
    cards[chart].Plot.RefreshLayer();
    status.Text="已更新当前图表。双击 Y 轴可修改名称、单位和出图样式。";
   }
@@ -22,7 +36,7 @@ partial class FigureDialog:SignalLabForm {
  readonly IEnumerable<CursorStamp> pins;
  readonly CheckBox showPins=new CheckBox{Text="导出固定游标和标注",AutoSize=true};
  readonly CheckBox onlyCaption=new CheckBox{Text="仅导出自写标注（隐藏编号和时间）",AutoSize=true,Margin=new Padding(21,2,0,3)};
- readonly CheckBox showNotes=new CheckBox{Text="导出图中文字",AutoSize=true};
+ readonly CheckBox showNotes=new CheckBox{Text="导出文字和数据标点",AutoSize=true};
  readonly Span span;
  public readonly PanelSpec Draft;
  readonly TextBox name=new TextBox();
@@ -85,6 +99,9 @@ partial class FigureDialog:SignalLabForm {
   timer.Tick+=(o,e)=>DrawPreview();Shown+=(o,e)=>DrawPreview();
  }
  readonly TabControl tabs=new TabControl{Dock=DockStyle.Left,Width=312};
+ internal void OpenGrid(){tabs.SelectedIndex=1;}
+ internal readonly CheckBox MatchLines=new CheckBox{Text="所有游标线沿用网格的颜色、线型和粗细",AutoSize=true};
+ internal readonly CheckBox AllGrids=new CheckBox{Text="网格设置应用到所有视图及新视图",AutoSize=true};
  readonly CheckBox lineGrid=new CheckBox{Text="显示网格线（含导出）",AutoSize=true};
  readonly ListBox targets=new ListBox{Width=278,Height=126,DrawMode=DrawMode.OwnerDrawFixed,IntegralHeight=false};
  readonly StrokeEditor lineStyle=new StrokeEditor{Width=279,Height=110};
@@ -114,6 +131,7 @@ partial class FigureDialog:SignalLabForm {
   };
   targets.SelectedIndexChanged+=(o,e)=>LoadStroke();
   targets.SelectedIndex=0;
+  MatchLines.CheckedChanged+=(o,e)=>Queue();
   lineGrid.Checked=Draft.ShowGrid;
   lineGrid.CheckedChanged+=(o,e)=>grid.Checked=lineGrid.Checked;
   lineStyle.Changed+=()=>{
@@ -129,7 +147,7 @@ partial class FigureDialog:SignalLabForm {
    LoadStroke();targets.Invalidate();Queue();
   });
   var tip=Caption("选中一行，修改该线条的样式",275);tip.Height=31;
-  list.Controls.AddRange(new Control[]{lineGrid,GridSpacing(),tip,targets,lineStyle,reset});
+  list.Controls.AddRange(new Control[]{lineGrid,GridSpacing(),AllGrids,MatchLines,tip,targets,lineStyle,reset});
   return tabs;
  }
  void LoadStroke(){
@@ -171,7 +189,8 @@ partial class FigureDialog:SignalLabForm {
    message.ForeColor=Color.FromArgb(47,77,99);
    message.Text=convert.Checked?"当前图全部 Y 曲线与图内游标按 "+original.Text+" → "+Draft.YUnit+" 显示，数值乘以 "+factor.ToString("G8")+"。左侧、计算及 CSV 仍用原始值。":
     "单位仅用于标注，数值保持不变。同一张图的所有 Y 曲线共用一个单位。";
-   if(tabs.SelectedIndex==3)message.Text="编辑当前图的文字样式。预览会按导出尺寸排版，主图空间不足时会缩小文字。";
+   if(tabs.SelectedIndex==1)message.Text="同步仅在点击“应用”时生效。此后可以单独修改，已有游标的标注和位置会保留。";
+   else if(tabs.SelectedIndex==3)message.Text="预设作用于当前整张图。中文和英文、数字按文字内容自动选用字体。选择“同英文字体”可统一字形。";
    else if(tabs.SelectedIndex==2)message.Text="单击图例名称可切换显隐。主图和预览均可拖动图例，出图仅包含可见曲线。";
    apply.Enabled=true;return true;
   }catch(Exception e){message.Text=e.Message;message.ForeColor=Color.Firebrick;apply.Enabled=false;return false;}
@@ -179,7 +198,10 @@ partial class FigureDialog:SignalLabForm {
  void DrawPreview(){
   timer.Stop();if(!UpdateDraft())return;
   try{
-   var previous=preview.Image;preview.Image=Plot.PreviewImage(source,Draft,span,pins,out plotFrame,out legendFrame);if(previous!=null)previous.Dispose();
+   var displayed=pins;
+   if(MatchLines.Checked&&pins!=null)
+    displayed=pins.Select(p=>new CursorStamp{Id=p.Id,Time=p.Time,Caption=p.Caption,HideTime=p.HideTime,HideName=p.HideName,Style=Draft.GridStroke});
+   var previous=preview.Image;preview.Image=Plot.PreviewImage(source,Draft,span,displayed,out plotFrame,out legendFrame);if(previous!=null)previous.Dispose();
   }catch(Exception e){message.Text=e.Message;message.ForeColor=Color.Firebrick;apply.Enabled=false;}
  }
 }

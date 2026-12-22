@@ -9,10 +9,12 @@ partial class ExportDialog:SignalLabForm {
  readonly Span span;
  readonly IEnumerable<CursorStamp> pins;
  readonly ComboBox format=Options("PNG  无损图片","JPEG  压缩图片","TIFF  无损图片","SVG  矢量图","EMF  增强型图元文件");
+ readonly ComboBox theme=Options("A · 经典期刊","黑白印刷","跟随图表");
  readonly ComboBox resolution=Options("96","150","300","600","1200","2400");
  readonly ComboBox unit=Options("毫米 (mm)","像素 (px)");
  readonly NumericUpDown across=LengthBox(),high=LengthBox();
  readonly NumericUpDown quality=new NumericUpDown{Minimum=1,Maximum=100,Value=95};
+ readonly CheckBox withPng=new CheckBox{AutoSize=true,Text="同时保存 PNG（可调 DPI）",Margin=new Padding(91,0,0,8)};
  readonly CheckBox automatic=new CheckBox{AutoSize=true,Text="自动高度，按图表内容排版",Margin=new Padding(91,0,0,10)};
  readonly CheckBox follow=new CheckBox{AutoSize=true,Text="文字和线宽随图宽缩放",Margin=new Padding(91,0,0,10)};
  readonly Button pixelPreset;
@@ -43,7 +45,7 @@ partial class ExportDialog:SignalLabForm {
   Text=many?"导出全部图表与阶段":"导出图片    /    "+p.Title;
   StartPosition=FormStartPosition.CenterParent;AutoScaleMode=AutoScaleMode.Dpi;
   Font=new Font("Microsoft YaHei UI",10);BackColor=Color.White;ForeColor=SignalLabStyle.Ink;
-  ClientSize=new Size(Math.Min(1040,Screen.PrimaryScreen.WorkingArea.Width-60),566);
+  ClientSize=new Size(Math.Min(1040,Screen.PrimaryScreen.WorkingArea.Width-60),613);
   MinimumSize=new Size(835,560);Padding=new Padding(17);
   var inputs=new FlowLayoutPanel{Dock=DockStyle.Left,Width=322,FlowDirection=FlowDirection.TopDown,WrapContents=false,AutoScroll=true};
   resolution.DropDownStyle=ComboBoxStyle.DropDown;
@@ -53,7 +55,7 @@ partial class ExportDialog:SignalLabForm {
   presets.Controls.AddRange(new Control[]{ButtonFor("85 mm",78,()=>Preset(false,85,0)),
    ButtonFor("180 mm",86,()=>Preset(false,180,0)),pixelPreset});
   qualityField=Field("JPEG 质量",quality);
-  inputs.Controls.AddRange(new Control[]{heading,Field("图片格式",format),Field("分辨率 DPI",resolution),
+  inputs.Controls.AddRange(new Control[]{heading,Field("图片格式",format),Field("出图风格",theme),Field("分辨率 DPI",resolution),withPng,
    Field("尺寸单位",unit),Field("宽度",across),Field("高度",high),automatic,follow,
    new Label{Text="常用尺寸",Width=195,Height=22},presets,qualityField});
   var main=new Panel{Dock=DockStyle.Fill,Padding=new Padding(12),BackColor=SignalLabStyle.Tint};
@@ -68,6 +70,10 @@ partial class ExportDialog:SignalLabForm {
   format.SelectedIndex=Math.Max(0,Array.IndexOf(ImageSettings.Formats,initial.Format));
   resolution.Text=Math.Max(72,Math.Min(2400,initial.Dpi)).ToString();
   quality.Value=Math.Max(1,Math.Min(100,initial.Quality));
+  theme.SelectedIndex=Math.Max(0,Math.Min(2,initial.Theme));
+  theme.SelectedIndexChanged+=(o,e)=>Queue();
+  withPng.Checked=initial.WithPng;
+  withPng.CheckedChanged+=(o,e)=>ChangeFormat();
   follow.Checked=initial.ScaleWithWidth;
   follow.CheckedChanged+=(o,e)=>Queue();
   Preset(initial.Pixels,initial.Width,initial.Height);
@@ -103,7 +109,9 @@ partial class ExportDialog:SignalLabForm {
  void ChangeFormat(){
   bool vector=ImageSettings.IsVector(SelectedFormat);
   if(vector&&pixelMode)unit.SelectedIndex=0;
-  resolution.Enabled=unit.Enabled=pixelPreset.Enabled=!vector;qualityField.Visible=SelectedFormat=="jpg";
+  withPng.Visible=SelectedFormat=="emf";
+  resolution.Enabled=!vector||SelectedFormat=="emf"&&withPng.Checked;
+  unit.Enabled=pixelPreset.Enabled=!vector;qualityField.Visible=SelectedFormat=="jpg";
   Queue();
  }
  void ChangeUnit(){
@@ -122,9 +130,9 @@ partial class ExportDialog:SignalLabForm {
  bool RefreshImage(){
   refresh.Stop();updating=true;
   try{
-   var opt=new ImageSettings{Format=SelectedFormat,Dpi=Dpi,Quality=(int)quality.Value,
+   var opt=new ImageSettings{Format=SelectedFormat,Theme=theme.SelectedIndex,WithPng=SelectedFormat=="emf"&&withPng.Checked,Dpi=Dpi,Quality=(int)quality.Value,
     Width=(double)across.Value,Height=automatic.Checked?0:(double)high.Value,Pixels=pixelMode,ScaleWithWidth=follow.Checked};
-   if(opt.Vector&&opt.Dpi==0)opt.Dpi=300;
+   if(opt.Vector&&!opt.WithPng&&opt.Dpi==0)opt.Dpi=300;
    opt.Validate();
    detail.ForeColor=Color.FromArgb(34,75,106);
    if(data!=null&&chart!=null&&span!=null){
@@ -135,7 +143,8 @@ partial class ExportDialog:SignalLabForm {
     string mm=output.WidthMm.ToString("0.##")+" × "+output.HeightMm.ToString("0.##")+" mm";
     detail.Text=opt.Vector?mm+"    ·    "+opt.Format.ToUpperInvariant()+" 矢量图，按毫米设置尺寸，无需设置 DPI。":
      output.WidthPx+" × "+output.HeightPx+" px    ·    "+mm+"    ·    "+opt.Dpi+" DPI";
-    if(opt.Format=="emf")detail.Text=mm+"    ·    EMF 高清矢量图。文件缩略图可能模糊，建议打开原文件查看。";
+    if(opt.Format=="emf")detail.Text=mm+"    ·    标准 EMF 矢量图。Word 请用“插入 → 图片”。用画图编辑建议选 PNG。";
+    if(opt.WithPng)detail.Text=mm+"    ·    EMF + PNG（"+output.WidthPx+" × "+output.HeightPx+" px，"+opt.Dpi+" DPI）。同名 PNG 将自动编号。";
     if(output.Reduced)detail.Text+="    小尺寸排版将等比缩小文字和线宽。";
    }else detail.Text="当前模板没有可预览的图表。导出时按每个文件的数据排版。";
    Result=opt;save.Enabled=true;return true;

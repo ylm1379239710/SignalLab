@@ -59,6 +59,7 @@ partial class MainForm {
     add("信号","合并为一张图",Draw,"","勾选信号共同出图");
    }
    add("游标","固定当前读数",PinHere,"M","添加游标 xline");
+   add("游标","连续标注 X/Y 值",ToggleMarks,"","数据标点 曲线 坐标 采样点 Ctrl 单击");
    add("游标","连续放置游标",TogglePins,"","再次点击或按 Esc 结束");
    if(clock.Pins.Count>0)add("游标","导出游标读数",ExportPins,"","全部信号的读数和差值 CSV");
    if(clock.Pins.Count>=2){

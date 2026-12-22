@@ -93,7 +93,7 @@ partial class Scope {
 partial class Data {
  internal string[] SignalOrder(){return originalOrder.ToArray();}
  internal static Data FromWorkspace(SavedWorkspace s,Func<string,int,double[]> read){
-  var d=new Data{Timing=s.Plan.Timing??new TimelineOptions(),NoCalendar=s.NoCalendar,Calibrated=s.Calibrated,AuxPeriod=s.AuxPeriod,Time=s.Time,ByRow=s.ByRow,Table=s.Plan.Table,InputCalendar=s.Plan.Calendar,InputScale=s.Scale,Phases=s.Phases,
+  var d=new Data{Timing=s.Plan.Timing??new TimelineOptions{Reset=0},NoCalendar=s.NoCalendar,Calibrated=s.Calibrated,AuxPeriod=s.AuxPeriod,Time=s.Time,ByRow=s.ByRow,Table=s.Plan.Table,InputCalendar=s.Plan.Calendar,InputScale=s.Scale,Phases=s.Phases,
    EstimatedTimes=s.EstimatedTimes,FirstBackstep=s.FirstBackstep,RestartRows=s.RestartRows??new List<int>(),FallbackTime=s.FallbackTime,SamplePeriod=s.SamplePeriod,
    Utc=s.Utc,Origin=decimal.Parse(s.Origin,CultureInfo.InvariantCulture),originalOrder=s.Order.ToList()};
   foreach(var col in s.Columns){

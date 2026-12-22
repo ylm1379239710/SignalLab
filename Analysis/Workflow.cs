@@ -91,7 +91,7 @@ partial class MainForm {
   else if(e.KeyData==(Keys.Control|Keys.Shift|Keys.O))Guard(ChooseReuse);
   else if(e.KeyData==(Keys.Control|Keys.E))Guard(SaveImage);
   else if(e.KeyData==(Keys.Control|Keys.I))Guard(Statistics);
-  else if(e.KeyData==Keys.F11||e.KeyData==Keys.Escape&&focusMode&&!clock.Placing&&enlarged==null)ToggleFocus();
+  else if(e.KeyData==Keys.F11||e.KeyData==Keys.Escape&&focusMode&&!clock.Placing&&!clock.Marking&&enlarged==null)ToggleFocus();
   else if(columns.Focused&&e.KeyData==(Keys.Control|Keys.A))Check(true);
   else if(columns.Focused&&e.KeyCode==Keys.Enter&&columns.SelectedItems.Count>0){
    string[] keys=SelectedSignals();
